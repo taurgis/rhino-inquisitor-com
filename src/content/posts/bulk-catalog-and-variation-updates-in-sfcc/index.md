@@ -2,11 +2,11 @@
 title: "Bulk Catalog Surgery: Changing Slicing and Variation Media in SFCC"
 description: >-
   Change variation slicing across hundreds of SFCC masters with a merge-mode catalog import, a reindex checklist and a pattern to avoid duplicate media.
-date: "2026-11-04T09:00:00.000Z"
-lastmod: "2026-11-04T09:00:00.000Z"
+date: "2026-11-04T05:00:00.000Z"
+lastmod: "2026-11-04T05:00:00.000Z"
 url: /bulk-catalog-and-variation-updates-in-sfcc/
-draft: true
-heroImage: bulk-catalog-and-variation-updates-in-sfcc-hero.png
+draft: false
+heroImage: bulk-catalog-and-variation-updates-in-sfcc-hero.jpg
 heroImageAlt: >-
   A cartoon rhino in surgical scrubs operating on a conveyor belt of product boxes, with a checklist clipboard beside it.
 categories:

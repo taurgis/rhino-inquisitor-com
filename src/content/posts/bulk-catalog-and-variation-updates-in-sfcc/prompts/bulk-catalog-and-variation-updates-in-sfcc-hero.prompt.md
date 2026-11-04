@@ -1,4 +1,4 @@
-# Hero image: bulk-catalog-and-variation-updates-in-sfcc-hero.png
+# Hero image: bulk-catalog-and-variation-updates-in-sfcc-hero.jpg
 
 This is the hero image for "Bulk Catalog Surgery: Changing Slicing and Variation Media in SFCC". It sits at the very top of the post, above the intro paragraph that starts "Someone asks you to switch off colour slicing for the whole catalog. Three hundred master products, one checkbox each." The post is about editing hundreds of e-commerce catalog products in one pass (export, transform, merge-import, reindex, validate), so the image plays on "catalog surgery": precise work on many products, with a checklist.
 
@@ -23,7 +23,7 @@ This is the hero image for "Bulk Catalog Surgery: Changing Slicing and Variation
 ## Front Matter Snippet
 
 ```yaml
-heroImage: bulk-catalog-and-variation-updates-in-sfcc-hero.png
+heroImage: bulk-catalog-and-variation-updates-in-sfcc-hero.jpg
 heroImageAlt: >-
   A cartoon rhino in surgical scrubs operating on a conveyor belt of product boxes, with a checklist clipboard beside it.
 ```
