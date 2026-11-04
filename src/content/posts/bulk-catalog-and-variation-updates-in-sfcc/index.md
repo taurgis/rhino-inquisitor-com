@@ -31,7 +31,7 @@ That is the moment most of us start looking for a script. And that is where the 
 
 ## Why Business Manager and the Script API Cannot Do This
 
-In Business Manager, slicing is a checkbox on the variation attribute. You find it under `Merchant Tools > Products and Catalogs > Variation Attributes`, pick the catalog, open the attribute and tick **Slicing Attribute**. For a shared variation attribute that is one change covering every master that uses it, so the scale problem sits elsewhere. As far as I can tell from the schema, it is local variation attributes (defined on each master, with their own `slicing-attribute` flag) and the category-level overrides covered below. Only one attribute can be the slicing attribute at a time, and (as the [Variation Product Display](https://help.salesforce.com/s/articleView?id=cc.b2c_variation_product_display.htm&language=en_US&type=5) page explains) it should be searchable if you want it used in cross-category searches.
+In Business Manager, slicing is a checkbox on the variation attribute. You find it under `Merchant Tools > (site) > Products and Catalogs > Variation Attributes`, pick the catalog, open the attribute and tick **Slicing Attribute**. For a shared variation attribute that is one change covering every master that uses it, so the scale problem sits elsewhere: in local variation attributes (defined on each master, each with its own `slicing-attribute` flag in `catalog.xsd`) and in the category-level overrides covered below. The [Variation Product Display](https://help.salesforce.com/s/articleView?id=cc.b2c_variation_product_display.htm&language=en_US&type=5) page adds two rules: you can only slice by one variation attribute at a time, and the attribute should be searchable if you want it used in cross-category searches.
 
 A quick recap of what slicing does, because I covered it in [Slicing versus Variation Groups in Commerce Cloud](/slicing-versus-variation-groups-in-sfcc/): slicing decides what a search result tile represents. With slicing on, search returns variation products (the individual sellable variants under a master), so you get one tile per colour, for example. With it off, the base product (the master) is what shows up, as a single tile (or a variation group, if you use those and have assigned them to the category). Which model is better is a separate question; the task here is changing the setting at scale.
 
@@ -56,11 +56,26 @@ flowchart LR
 
 1. **Export:** Export the catalog from Business Manager (or with an export job) as one XML file.
 2. **Trim:** Remove every master and top-level variation attribute you do not intend to touch. Merge leaves objects the file does not mention alone, so a smaller file is a safer file, and it makes the diff reviewable. For the masters you keep, leave out `<variants>` or keep that list complete, and keep any `<attributes>` list complete too: list elements you include replace the stored list, and `variants` defaults to `merge-mode="replace"`, so a trimmed list can unlink the variants you left out.
-3. **Transform:** Script the edit with whatever you like (Node, Python, XSLT). The slicing flag is a boolean `slicing-attribute` in `catalog.xsd`, the XML schema file that defines what a valid catalog import file looks like. It is an XML attribute on `<variation-attribute>`, either as a top-level element next to `<product>` or inside a master's `<variations><attributes>`. A `<shared-variation-attribute>` reference carries no flag, so for shared attributes the change belongs on the shared definition. Export a reference product from a catalog where slicing is set the way you want and copy the structure anyway.
+3. **Transform:** Script the edit with whatever you like (Node, Python, XSLT). The slicing flag is a boolean `slicing-attribute` in `catalog.xsd`, the XML schema file that defines what a valid catalog import file looks like. It is an XML attribute on `<variation-attribute>`, either as a top-level element next to `<product>` (a shared definition) or inside a master's `<variations><attributes>` (a local one). A `<shared-variation-attribute>` reference carries no flag, so for shared attributes the change belongs on the shared definition. The snippet after this list shows the local case.
 4. **Import with merge:** Use import mode `MERGE`, which leaves objects and elements the file does not mention alone (list elements you do include are replaced wholesale). The [Import Modes](https://help.salesforce.com/s/articleView?id=cc.b2c_import_modes.htm&language=en_US&type=5) page describes `MERGE` as create-or-update, while `REPLACE` is a delete followed by a merge. You do not want that delete on a live catalog.
 5. **Chain it in a job:** A job (a scheduled or on-demand sequence of steps in Business Manager) can chain the `ExportCatalog`, `ImportCatalog` and `SearchReindex` steps. The transform in the middle needs a custom job step, because a job will not run your Node, Python or XSLT for you. That matters because storefront search reads from a search index, a separate copy of product data that is refreshed by a rebuild or, for some changes only, by incremental indexing. Chaining the steps means nobody forgets the last one at 17:55 on a Friday. Set `ImportFailedHandling` on the import step to `ERROR` (the default is `WARN`), and tick the product-related indexes on `SearchReindex`, because every index option there defaults to off.
 
-Salesforce recommends keeping all entities of a catalog in one XML file, and the [import reference](https://help.salesforce.com/s/articleView?id=cc.b2c_catalog_object_import_export.htm&language=en_US&type=5) explains why: the import runs in two passes. Pass one creates, updates and deletes objects. Pass two establishes relationships. The default transaction mode commits after each object, so an aborted import can leave you with objects and no relationships.
+For a master with local colour and size attributes, the trimmed and transformed product looks like this. Leaving out `<variation-attribute-values>` keeps the stored values untouched, because the element's `replace` default only applies when the element is in the file. Leaving out `<variants>` keeps the variant links untouched for the same reason.
+
+```xml
+<catalog xmlns="http://www.demandware.com/xml/impex/catalog/2006-10-31" catalog-id="apparel-catalog">
+    <product product-id="M-1001">
+        <variations>
+            <attributes>
+                <variation-attribute attribute-id="color" variation-attribute-id="color" slicing-attribute="false"/>
+                <variation-attribute attribute-id="size" variation-attribute-id="size"/>
+            </attributes>
+        </variations>
+    </product>
+</catalog>
+```
+
+Both attributes stay in the list on purpose: drop `size` and the master may lose it. Salesforce recommends keeping all entities of a catalog in one XML file, and the [import reference](https://help.salesforce.com/s/articleView?id=cc.b2c_catalog_object_import_export.htm&language=en_US&type=5) explains why: the import runs in two passes. Pass one creates, updates and deletes objects. Pass two establishes relationships. The default transaction mode commits after each object, so an aborted import can leave you with objects and no relationships.
 
 That one fact is a plausible explanation for some of the "silently broken" reports: a new or changed master can be left behind with its relationship changes never applied, and the storefront will not necessarily tell you. That is my inference from the docs, not a documented failure mode.
 
@@ -100,7 +115,7 @@ Prices are a separate case. Price books can be imported on their own, as describ
 
 After the rebuilds, run this list.
 
-1. **Document count:** The index rebuild finishes with a sensible number of documents (Indexed Elements on the Statistics tab of the product index, compared with the products you expect). If you end up with zero, or a message that the loaded index does not match the active index, community reports usually point to the catalog or inventory list assignment of the site. That is not in the official documentation, so verify it against your own setup.
+1. **Document count:** The index rebuild finishes with a sensible number of documents. Indexed Elements on the Statistics tab of the product index is the number of products in the active index, and the [Search Index Statistics](https://help.salesforce.com/s/articleView?id=cc.b2c_search_index_statistics.htm&type=5) page warns that a lower count can mean products are not searchable or a build did not finish. If you end up with zero, or a message that the loaded index does not match the active index, community reports point to the catalog or inventory list assignment of the site. The docs do not name those causes, so check both assignments first and keep looking if they are fine.
 2. **Listing pages:** Open a handful of categories, including at least one with a category-level override. Count the tiles for one master with several colours.
 3. **Variant relationships:** Open a master in Business Manager and confirm its variants are still listed. Search for a variant that was part of the file and confirm it is not standalone.
 4. **Product detail pages:** Switch every colour and size, and check the image view types.
@@ -108,14 +123,16 @@ After the rebuilds, run this list.
 
 ## Duplicate Variation Media
 
-Now for the sibling problem. In B2B catalogs, every colour needs its own images, and teams often assign the same external image path to every colour of every master. Note that the documented external-image model already keeps the host once in the catalog's Image Settings and only a relative path on each product, so it is worth checking that before you build anything custom. The URL is identical, yet each reference becomes its own remote media object (what the docs call an external image: a record whose host comes from the catalog's Image Settings and whose path is stored on the product, rather than a file stored on the platform). Multiply that across every variant of every master, and your catalog is carrying a lot of redundant records. I found no official documentation describing this behaviour, so this comes from what the community reports.
+Now for the sibling problem. In B2B catalogs, every colour needs its own images, and teams often assign the same external image path to every colour of every master. Images live on the base product, in image groups keyed by variation value ([Understanding View Types](https://help.salesforce.com/s/articleView?id=cc.b2c_understanding_view_types.htm&type=5): you can assign images only to the base product, not to the variation product). The documented external-image model keeps the host once in the catalog's Image Settings and only a relative path in each image entry ([Image Management](https://help.salesforce.com/s/articleView?id=cc.b2c_image_management.htm&type=5)), so check that you are using it before you build anything custom.
+
+What the community reports is that the same path, repeated in every image group, still becomes a separate remote media object for each reference. Multiply that across every colour of every master, and your catalog carries a lot of redundant records. The docs say nothing about how these records are stored or deduplicated, so treat this as reported behaviour and measure it on your own catalog.
 
 The pattern that should avoid it is to stop storing the URL on the variation at all.
 
 - **Base URL in a custom setting:** Keep one base URL per environment (staging and production differ) in a custom site preference. Build the full image URL at render time from the base and the product ID or SKU.
 - **CDN keyed by SKU:** Serve images from an external CDN with a predictable path per SKU, and pull them in dynamically. The catalog then holds no per-variant image record to duplicate. The price is that those images never enter the product image model, so anything that reads it (search tiles, feeds, headless storefronts) will not see them. Check what your storefront and integrations rely on before you go down this road.
 
-Here is a sketch of the rendering side, as it might appear in a storefront script or template helper, with the anti-pattern first. It is incomplete by design: it assumes `Site` is `dw.system.Site`, `product` is the current product, and the `imageBaseUrl` preference already exists under `Merchant Tools > Site Preferences > Custom Preferences`.
+Here is a sketch of the rendering side, as it might appear in a storefront script or template helper, with the anti-pattern first. It is incomplete by design: it assumes `Site` is `dw.system.Site`, `product` is the current product, and you have created a custom site preference (here called `imageBaseUrl`, but the name is yours to choose) by adding an attribute to the `SitePreferences` system object type.
 
 ```js
 // DO NOT DO THIS: a hardcoded URL, repeated on every variation
@@ -126,7 +143,7 @@ var base = Site.current.getCustomPreferenceValue('imageBaseUrl');
 var url = base + '/' + product.ID + '-front.jpg';
 ```
 
-In the second version the host lives in one custom site preference, so staging and production differ in a single place, and the SKU does the rest. If the images live in the platform instead of on a CDN, let `URLUtils` build the URL, because it adds cache-related information to the path. It cannot build a CDN URL for you. There, versioned file names or sensible cache headers are your job. Community advice is that hardcoded image URLs can serve stale cached images, which I could not find documented, so I would not paste them in by hand either way.
+In the second version the host lives in one custom site preference, so staging and production differ in a single place, and the SKU does the rest. If the images live in the platform instead of on a CDN, let the platform build the URL: the product image model's `MediaFile` for catalog images, or `URLUtils.staticURL` for static files, which the [URLUtils reference](https://developer.salesforce.com/docs/commerce/b2c-commerce/references/b2c-script-api/dw.web.URLUtils.html) says adds cache-related information to the path. Neither can build a CDN URL for you. There, versioned file names or sensible cache headers are your job. Community advice is that hardcoded image URLs can serve stale cached images, which fits that cache-related path segment, so I would not paste them in by hand either way.
 
 Which one should you pick? They are the same pattern. If your images already live on a CDN keyed by SKU, the custom preference just makes the host configurable per environment. If they live on the platform, skip both and use `URLUtils` or the product image model. Either beats repeating the URL.
 
