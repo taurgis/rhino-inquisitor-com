@@ -1241,3 +1241,35 @@ Verified 2026-09-18 on the WebMCP article: 15 links checked, 14 verified, 1 skip
 - `scripts/gates/external-link-domains.js` — the registry
 - `scripts/gates/check-external-links.js` — reads `document.body?.innerText` for the `render` strategy (the reason `skip` was chosen for shadow-DOM pages)
 - `scripts/gates/check-external-links.test.js` — unit coverage
+
+## Fix: gate jobs pinned to `ubuntu-24.04`
+
+### Change summary
+
+GitHub's `ubuntu-latest` label started resolving to Ubuntu 26.04. On that image,
+`npx playwright install --with-deps chromium` (Playwright 1.58.2) fails with
+`Playwright does not support chromium on ubuntu26.04-x64`, so the `perf` and
+`a11y` gate jobs failed at the install step, never ran their gates, and every
+push to `main` skipped the Pages deploy (first seen 2026-11-04, runs 434–437).
+The `gates` job now runs on `ubuntu-24.04`, which Playwright supports.
+
+### Old vs new behavior
+
+- **Before:** `gates` ran on `ubuntu-latest` (26.04). The `perf`/`a11y`
+  Playwright install failed, so `deploy` was skipped on every push.
+- **After:** `gates` runs on `ubuntu-24.04`. The other jobs (`scope`,
+  `build_site`, `deploy`) stay on `ubuntu-latest`; they do not install Playwright
+  and passed on 26.04.
+
+Unpin once the repo's Playwright version supports the newer image, for example
+after upgrading `playwright`, and confirm the `perf`/`a11y` install step passes.
+
+### Impact and verification
+
+Affects the `gates` job in the deploy pipeline only. To verify, check that the next
+push's `gate (perf)` and `gate (a11y)` jobs pass the **Install Playwright Chromium**
+step and that `deploy` runs.
+
+### Related files
+
+- `.github/workflows/deploy-pages.yml` — `gates.runs-on`
