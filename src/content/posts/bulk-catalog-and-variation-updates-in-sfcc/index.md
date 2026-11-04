@@ -27,7 +27,7 @@ takeaways:
 
 Someone asks you to switch off colour slicing for the whole catalog. Three hundred master products (the parent products that hold the colour and size options), each carrying its own copy of the variation attribute and its own slicing checkbox. You open Business Manager, click into the first master, find the setting, save, and look at the clock. Then you do the maths.
 
-That is the moment most of us start looking for a script. And that is where the trouble starts, because the platform does not make this easy. The route the platform does support is export, transform, merge-import, reindex, validate. A sibling problem, which community members report in B2B catalogs, is that the same image ends up stored over and over on every variation.
+That is the moment most of us start looking for a script. And that is where the trouble starts, because the Script API cannot do it. The route that scales is export, transform, merge-import, reindex, validate, with the Admin Products API as an option for smaller batches. A sibling problem, which community members report in B2B catalogs, is that the same image ends up stored over and over on every variation.
 
 ## Why Business Manager and the Script API Cannot Do This
 
@@ -37,9 +37,14 @@ A quick recap of what slicing does, because I covered it in [Slicing versus Vari
 
 So why not script it? Because the [Script API class `dw.catalog.ProductVariationAttribute`](https://developer.salesforce.com/docs/commerce/b2c-commerce/references/b2c-script-api/dw.catalog.ProductVariationAttribute.html) only exposes read-only `attributeID`, `displayName` and `ID`. There is no slicing getter and no setter. Nor does the rest of the Script API help: `dw.catalog.Product` has setters for a few flags (online, searchable, search rank), but nothing for variation attributes or variation relationships.
 
-What about the APIs? The Commerce API Products resource can add or update product attributes, variations, variation attributes and images, but it needs an Account Manager access token (the Admin APIs are secured by Account Manager, not by SLAS) with the `sfcc.products.rw` scope (see the [Authorization Scopes Catalog](https://developer.salesforce.com/docs/commerce/commerce-api/guide/auth-z-scope-catalog.html)). I could not confirm that it exposes the slicing flag, and I found no documentation for the OCAPI Data API doing it either. Treat that as an open question to test, not a promise.
+What about the APIs? The Admin Products API in the Commerce API does expose the flag. Its [`updateVariationAttribute`](https://developer.salesforce.com/docs/commerce/commerce-api/references/products?meta=updateVariationAttribute) operation is a `PATCH` on `/products/{productId}/variation-attributes/{id}`, and its request body includes a `slicing` boolean (the description lists `name` and `slicing` as the fields it updates). The general `updateProduct` call will not do it, because a product's `variationAttributes` are read-only there. You need an Account Manager access token (the Admin APIs are secured by Account Manager, not by SLAS) with the `sfcc.products.rw` scope (see the [Authorization Scopes Catalog](https://developer.salesforce.com/docs/commerce/commerce-api/guide/auth-z-scope-catalog.html)). I could not load the OCAPI Data API reference to check whether it offers the same, so I would build on the Commerce API.
 
-That leaves the one route that is documented for sure: the catalog XML import.
+So there are two routes, and they suit different jobs:
+
+- **Admin Products API:** one request per master per attribute. Good for a few dozen masters, for a change you want to make from a pipeline, or for a fix you want to retry master by master. It does not touch category-level overrides (I found no endpoint for them), and it does not rebuild the search index for you.
+- **Catalog XML import:** one file for any number of masters, category overrides included, and it runs as a job next to the reindex. It also brings the merge-mode and element-order traps described below.
+
+For hundreds of masters, or when category overrides are involved, the import is still the better tool, so that is what the rest of this post walks through. If you use the API, test the `PATCH` on a sandbox master first, including whether it behaves the same for a shared attribute as for a local one, and keep the reindex and validation checks further down.
 
 ## The Workflow: Export, Transform, Merge-Import
 
@@ -125,7 +130,7 @@ After the rebuilds, run this list.
 
 Now for the sibling problem. In B2B catalogs, every colour needs its own images, and teams often assign the same external image path to every colour of every master. Images live on the base product, in image groups keyed by variation value ([Understanding View Types](https://help.salesforce.com/s/articleView?id=cc.b2c_understanding_view_types.htm&type=5): you can assign images only to the base product, not to the variation product). The documented external-image model keeps the host once in the catalog's Image Settings and only a relative path in each image entry ([Image Management](https://help.salesforce.com/s/articleView?id=cc.b2c_image_management.htm&type=5)), so check that you are using it before you build anything custom.
 
-What the community reports is that the same path, repeated in every image group, still becomes a separate remote media object for each reference. Multiply that across every colour of every master, and your catalog carries a lot of redundant records. The docs say nothing about how these records are stored or deduplicated, so treat this as reported behaviour and measure it on your own catalog.
+What the community reports is that the same path, repeated in every image group, still becomes a separate remote media object for each reference. Multiply that across every colour of every master, and your catalog carries a lot of redundant records. The docs say nothing about how these records are stored or whether identical paths share one, so treat this as reported behaviour and measure it on your own catalog.
 
 The pattern that should avoid it is to stop storing the URL on the variation at all.
 
