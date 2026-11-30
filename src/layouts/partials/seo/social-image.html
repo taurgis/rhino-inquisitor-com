@@ -1,0 +1,133 @@
+{{/*
+  Social preview image for og:image and twitter:image.
+
+  LinkedIn does not render WebP in link previews, so this publishes a JPEG
+  (or leaves an already-raster PNG/JPEG untouched when Hugo cannot process
+  it) at 1200x630. Article pages still publish WebP/AVIF for display from
+  media/image.html; this derivative sits alongside those files. Source
+  images are not rewritten.
+
+  Alt text comes from a real description, in this order:
+  1. Scratch "seoImageAltOverride" (homepage data)
+  2. heroImageAlt when the hero is the social image
+  3. seo.ogImageAlt, then heroImageAlt, when seo.ogImage is the social image
+  4. A generic description of the image that is actually used. Never the page title.
+*/}}
+{{ $page := . }}
+{{ $seoParams := $page.Params.seo | default dict }}
+{{ $overridePath := $page.Scratch.Get "seoImageOverride" | default "" }}
+{{ $overrideAlt := $page.Scratch.Get "seoImageAltOverride" | default "" }}
+
+{{ $path := "" }}
+{{ $kind := "" }}
+{{ if ne $overridePath "" }}
+  {{ $path = $overridePath }}
+  {{ $kind = "override" }}
+{{ else }}
+  {{ with index $seoParams "ogImage" }}
+    {{ $path = . }}
+    {{ $kind = "ogImage" }}
+  {{ else }}
+    {{ with $page.Params.heroImage }}
+      {{ $path = . }}
+      {{ $kind = "hero" }}
+    {{ else }}
+      {{ with $page.Site.Params.defaultSocialImage }}
+        {{ $path = . }}
+        {{ $kind = "default" }}
+      {{ end }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+
+{{ $url := "" }}
+{{ $width := 0 }}
+{{ $height := 0 }}
+{{ $mime := "" }}
+{{/* 1200x630 is the Open Graph large-card target (LinkedIn's minimum is 1200x627).
+     #ffffff fills transparency when a PNG hero is flattened to JPEG. */}}
+{{ $spec := "1200x630 jpg q85 #ffffff" }}
+
+{{ if ne $path "" }}
+  {{ if or (hasPrefix $path "http://") (hasPrefix $path "https://") }}
+    {{ $url = $path }}
+  {{ else }}
+    {{ $resource := false }}
+    {{ $resourcePath := strings.TrimPrefix "/" $path }}
+    {{ with $page.Resources.GetMatch $path }}
+      {{ $resource = . }}
+    {{ end }}
+    {{ if and (not $resource) (ne $resourcePath "") }}
+      {{ with resources.Get $resourcePath }}
+        {{ $resource = . }}
+      {{ end }}
+    {{ end }}
+    {{ with $resource }}
+      {{ if reflect.IsImageResourceProcessable . }}
+        {{ with .Fill $spec }}
+          {{ $url = .Permalink }}
+          {{ $width = .Width }}
+          {{ $height = .Height }}
+          {{ $mime = .MediaType.Type }}
+        {{ end }}
+      {{ else if reflect.IsImageResourceWithMeta . }}
+        {{ $url = .Permalink }}
+        {{ $width = .Width }}
+        {{ $height = .Height }}
+        {{ $mime = .MediaType.Type }}
+      {{ end }}
+    {{ end }}
+    {{ if and (eq $url "") (hasPrefix $path "/") }}
+      {{ $url = (strings.TrimPrefix "/" $path) | absURL }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+
+{{ if and (ne $url "") (eq $mime "") }}
+  {{ $ext := lower (path.Ext $url) }}
+  {{ if or (eq $ext ".jpg") (eq $ext ".jpeg") }}
+    {{ $mime = "image/jpeg" }}
+  {{ else if eq $ext ".png" }}
+    {{ $mime = "image/png" }}
+  {{ end }}
+{{ end }}
+
+{{ $alt := $overrideAlt | strings.TrimSpace }}
+{{ if and (eq $alt "") (eq $kind "hero") }}
+  {{ with $page.Params.heroImageAlt }}
+    {{ $alt = . | strings.TrimSpace }}
+  {{ end }}
+{{ end }}
+{{ if and (eq $alt "") (eq $kind "ogImage") }}
+  {{ with index $seoParams "ogImageAlt" }}
+    {{ $alt = . | strings.TrimSpace }}
+  {{ end }}
+  {{ if eq $alt "" }}
+    {{ with $page.Params.heroImageAlt }}
+      {{ $alt = . | strings.TrimSpace }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+
+{{ $title := $page.Title | strings.TrimSpace }}
+{{ $linkTitle := $page.LinkTitle | default $page.Title | strings.TrimSpace }}
+{{ if or (eq $alt "") (eq $alt $title) (eq $alt $linkTitle) }}
+  {{ if eq $kind "hero" }}
+    {{ $alt = "Featured image from this Rhino Inquisitor article." }}
+  {{ else if or (eq $kind "override") $page.IsHome }}
+    {{ $alt = "Thomas Theunen smiling, wearing glasses, in front of a wooden wall with a leafy plant beside him." }}
+  {{ else }}
+    {{ $alt = "The Rhino Inquisitor name on a dark teal gradient, for pages without a featured image." }}
+  {{ end }}
+{{ end }}
+{{ if eq $url "" }}
+  {{ $alt = "" }}
+{{ end }}
+
+{{ return dict
+  "url" $url
+  "width" $width
+  "height" $height
+  "mime" $mime
+  "alt" $alt
+}}

@@ -3,11 +3,11 @@ title: "What Still Runs on the SFCC Backend in Storefront Next"
 description: >-
   Find out which cartridges, script hooks, jobs, and site preferences still live on the SFCC instance in Storefront Next and how each reaches the storefront.
 date: "2026-11-30T09:00:00.000Z"
-lastmod: "2026-11-30T15:00:00.000Z"
+lastmod: "2026-11-30T23:00:00.000Z"
 url: "/what-still-runs-on-the-sfcc-backend-in-storefront-next/"
 draft: false
 heroImage: "what-still-runs-on-the-sfcc-backend-in-storefront-next-hero.jpg"
-heroImageAlt: "Cartoon rhino standing on a bridge between a React storefront and an SFCC backend building with cartridges and jobs"
+heroImageAlt: "A cartoon rhino in work clothes stands on a wooden bridge holding a rolled blueprint, between a glass building showing a page layout and a brick factory with gears, a clock, and crates."
 categories:
   - Salesforce Commerce Cloud
   - Technical

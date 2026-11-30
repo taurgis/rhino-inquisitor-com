@@ -4,10 +4,11 @@ description: >-
   Why I moved Rhino Inquisitor off WordPress to a static Hugo site, how AI ran
   the migration, and the safeguards that kept every old URL alive.
 date: '2026-07-02T09:00:00.000Z'
-lastmod: '2026-07-02T09:00:00.000Z'
+lastmod: '2026-11-30T23:00:00.000Z'
 url: /goodbye-wordpress-rebuilding-this-blog-with-ai/
 draft: false
 heroImage: goodbye-wordpress-static-rebuild.jpg
+heroImageAlt: "An ink drawing of a mechanical rhino made of pipes and gauges, with an arrow pointing to a tied stack of papers."
 categories:
   - AI
   - Corporate

@@ -3,7 +3,6 @@
 {{ $paginator := .Scratch.Get "listPaginator" }}
 {{ $titleOverride := .Scratch.Get "seoTitleOverride" }}
 {{ $descriptionOverride := .Scratch.Get "seoDescriptionOverride" }}
-{{ $imageOverride := .Scratch.Get "seoImageOverride" }}
 {{ $pageNumber := 1 }}
 {{ if $paginator }}
   {{ $pageNumber = $paginator.PageNumber }}
@@ -73,58 +72,12 @@
   {{ end }}
 {{ end }}
 
-{{ $image := "" }}
-{{ with $imageOverride }}
-  {{ if or (hasPrefix . "http://") (hasPrefix . "https://") }}
-    {{ $image = . }}
-  {{ else }}
-    {{ $image = (strings.TrimPrefix "/" .) | absURL }}
-  {{ end }}
-{{ else }}
-{{ with index $seoParams "ogImage" }}
-  {{ if or (hasPrefix . "http://") (hasPrefix . "https://") }}
-    {{ $image = . }}
-  {{ else }}
-    {{ $image = (strings.TrimPrefix "/" .) | absURL }}
-  {{ end }}
-{{ else }}
-  {{ with .Params.heroImage }}
-    {{ if or (hasPrefix . "http://") (hasPrefix . "https://") }}
-      {{ $image = . }}
-    {{ else }}
-      {{ $heroImagePath := . }}
-      {{ $resourcePath := strings.TrimPrefix "/" . }}
-      {{ $resource := false }}
-      {{ with $.Resources.GetMatch . }}
-        {{ $resource = . }}
-      {{ end }}
-      {{ if and (not $resource) (ne $resourcePath "") }}
-        {{ with resources.Get $resourcePath }}
-          {{ $resource = . }}
-        {{ end }}
-      {{ end }}
-      {{ with $resource }}
-        {{ if reflect.IsImageResourceProcessable . }}
-          {{ $image = (.Process "webp q80").Permalink }}
-        {{ else if reflect.IsImageResourceWithMeta . }}
-          {{ $image = .Permalink }}
-        {{ end }}
-      {{ end }}
-      {{ if and (eq $image "") (hasPrefix $heroImagePath "/") }}
-        {{ $image = (strings.TrimPrefix "/" $heroImagePath) | absURL }}
-      {{ end }}
-    {{ end }}
-  {{ else }}
-    {{ with .Site.Params.defaultSocialImage }}
-      {{ if or (hasPrefix . "http://") (hasPrefix . "https://") }}
-        {{ $image = . }}
-      {{ else }}
-        {{ $image = (strings.TrimPrefix "/" .) | absURL }}
-      {{ end }}
-    {{ end }}
-  {{ end }}
-{{ end }}
-{{ end }}
+{{ $socialImage := partial "seo/social-image.html" . }}
+{{ $image := $socialImage.url }}
+{{ $imageWidth := $socialImage.width }}
+{{ $imageHeight := $socialImage.height }}
+{{ $imageType := $socialImage.mime }}
+{{ $imageAlt := $socialImage.alt }}
 
 {{ $robotsTokens := slice }}
 {{ if or (ne hugo.Environment "production") (eq .Kind "404") (index $seoParams "noindex") }}
@@ -175,6 +128,10 @@
   "description" $description
   "canonical" $canonical
   "image" $image
+  "imageWidth" $imageWidth
+  "imageHeight" $imageHeight
+  "imageType" $imageType
+  "imageAlt" $imageAlt
   "robots" $robots
   "twitterCard" $twitterCard
   "ogType" $ogType

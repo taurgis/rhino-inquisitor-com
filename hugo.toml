@@ -103,7 +103,10 @@ disableXML = false
 
 [params]
 description = "Technical articles, migration notes, and platform guidance from Rhino Inquisitor."
-defaultSocialImage = "/images/social-default.svg"
+# Raster source for the default social card. Hugo publishes a 1200x630 JPEG
+# from this PNG at build time (LinkedIn does not render the SVG or WebP).
+# The editable original is src/static/images/social-default.svg.
+defaultSocialImage = "/images/social-default.png"
 
 # WebMCP origin-trial tokens, rendered as <meta http-equiv="origin-trial"> tags
 # by seo/head-meta.html. Empty means no tag is emitted and the WebMCP
