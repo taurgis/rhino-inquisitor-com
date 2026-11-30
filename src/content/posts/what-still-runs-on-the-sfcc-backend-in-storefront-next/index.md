@@ -3,7 +3,7 @@ title: "What Still Runs on the SFCC Backend in Storefront Next"
 description: >-
   Find out which cartridges, script hooks, jobs, and site preferences still live on the SFCC instance in Storefront Next and how each reaches the storefront.
 date: "2026-11-30T09:00:00.000Z"
-lastmod: "2026-11-30T09:00:00.000Z"
+lastmod: "2026-11-30T15:00:00.000Z"
 url: "/what-still-runs-on-the-sfcc-backend-in-storefront-next/"
 draft: false
 heroImage: "what-still-runs-on-the-sfcc-backend-in-storefront-next-hero.jpg"
@@ -36,6 +36,8 @@ A few definitions first, because I'll use them throughout:
 - **Site preference:** a configurable value, defined as a custom attribute on the `SitePreferences` system object type and edited per site in Business Manager.
 - **SCAPI and OCAPI:** the Salesforce Commerce API and the older Open Commerce API. Both are HTTP APIs that expose shopper and admin data from the instance. Storefront Next calls SCAPI.
 - **MRT (Managed Runtime):** Salesforce's hosting environment where the Storefront Next app runs, separate from the SFCC instance.
+- **SFRA and SiteGenesis:** the two server-rendered storefront frameworks that came before. Both run as cartridges on the instance.
+- **Commerce App:** a packaged integration (tax, shipping, payments and so on) that plugs into named extension points instead of your cartridge path.
 
 > [!NOTE]
 > **Scope:** This post covers the backend boundary. For the bigger picture of the move away from PWA Kit, see [Storefront Next: Architecture and the PWA Kit Migration](/storefront-next-architecture-and-migration-from-pwa-kit/).
@@ -56,25 +58,26 @@ flowchart LR
     Platform --> Jobs["Jobs and services"]
     Platform --> Prefs["Site preferences"]
     Prefs -->|synced| Store["MRT data store"]
+    Platform -->|page manifests| Store
     Store --> App
 ```
 
-Nothing about your Business Manager, your catalogue, your promotions, or your order management has moved. What went away, for every route Storefront Next serves, is the controller-and-ISML rendering layer (controllers handled requests, and ISML templates produced the HTML in SFRA). In a hybrid setup, routes you list in `legacyRoutes`, such as `/cart` and `/checkout`, still render through SFRA or SiteGenesis, per the [hybrid guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-hybrid.html). Everything that was never about rendering stays where it was, although how the storefront reaches it has changed.
+Nothing about your Business Manager, your catalogue, your promotions, or your order management has moved. What went away, for every route Storefront Next serves, is the controller-and-ISML rendering layer (controllers handled requests, and ISML templates produced the HTML in SFRA). In a [hybrid setup](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-hybrid.html), some routes, such as `/cart` and `/checkout`, still render through SFRA or SiteGenesis. The CDN decides that: eCDN origin rules in production, and the routing rules of the local proxy during development. The app's `legacyRoutes` setting only lists those routes for React Router, so a link to one of them [forces a full page load](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/sfnext-hybrid-proxy-local-dev.html) instead of ending in a client-side 404. Everything that was never about rendering stays where it was, although how the storefront reaches it has changed.
 
 ## The `app_storefrontnext_base` Cartridge
 
-The Storefront Next project carries one cartridge of its own: `cartridges/app_storefrontnext_base`. Per the [Page Designer deployment guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-pd-deploy-cartridge.html), its documented job is to carry the Page Designer metadata to the instance. You generate and deploy it with `pnpm cartridge:generate` and `pnpm cartridge:deploy`, and the GitHub setup action deploys it for you. Page Designer setup is a classic source of confusion (missing roles and scopes, plus a separate Local Dev cartridge that is a downloadable ZIP and not this one); the [Page Designer troubleshooting guide](/storefront-next-page-designer-troubleshooting-guide/) covers those.
+The Storefront Next project carries one cartridge of its own: `cartridges/app_storefrontnext_base`. Per the [Page Designer deployment guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-pd-deploy-cartridge.html), its documented job is to carry the Page Designer metadata to the instance. You generate and deploy it with `pnpm cartridge:generate` and `pnpm cartridge:deploy`, and the GitHub action deploys it during the initial storefront setup. After that it's on you: every time you change Page Designer components or add pages, deploy it again with `pnpm cartridge:deploy` (or `pnpm push`, which can generate and deploy it alongside the MRT bundle). Page Designer setup is a classic source of confusion (missing roles and scopes, plus a separate Local Dev cartridge that is a downloadable ZIP and not this one); the [Page Designer troubleshooting guide](/storefront-next-page-designer-troubleshooting-guide/) covers those.
 
 Think of it as a metadata cartridge, not as a new SFRA. The generated output is JSON under `cartridge/experience/` (components, pages, aspects), and nothing I found describes it as holding hook scripts or controllers. Like any cartridge, it only counts once it is on the site's cartridge path: the [Page Designer integration guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-page-designer.html) tells you to add `app_storefrontnext_base` under **Administration > Sites > Manage Sites > [your site] > Settings**. If you need server-side logic, that is what your own cartridges are for.
 
 ## Which Script Hooks Still Run
 
-A hook is a function in your cartridge that the platform calls before or after an API operation, so you can validate, change, or extend what happens. Hooks keep running because SCAPI and OCAPI [share the same hooks](https://developer.salesforce.com/docs/commerce/sfnext/guide/extensibility_via_hooks.html). The storefront calls SCAPI, SCAPI fires the hook, and your cartridge code answers. That holds only for the Shopper APIs that support hooks: the docs list Shopper Experience, Shopper Payments, Shopper Custom Objects and Shopper Consents as having none, and a cached SCAPI response skips the hook until it expires. The docs note that hook names keep the historical `dw.ocapi.shop.*` prefix even when the caller is SCAPI, so an existing OCAPI hook needs no renaming. The mechanics haven't changed, so I won't repeat them here; [Using OCAPI and SCAPI Hooks in SFCC](/how-to-use-ocapi-scapi-hooks/) has the `hooks.json` details.
+A hook is a function in your cartridge that the platform calls before or after an API operation, so you can validate, change, or extend what happens. Hooks keep running because SCAPI and OCAPI [share the same hooks](https://developer.salesforce.com/docs/commerce/sfnext/guide/extensibility_via_hooks.html). The storefront calls SCAPI, SCAPI fires the hook, and your cartridge code answers. That holds only for the Shopper APIs that support hooks: the docs list Shopper Experience, Shopper Login (SLAS), Shopper Payments, Shopper Custom Objects and Shopper Consents as having none (SLAS authentication has its own `dw.ocapi.shop.auth.*` hooks). Caching matters too: when an endpoint's response is cached, neither the platform logic nor your hook runs again until the object expires from the cache. Hooks for the Shopper APIs that came from OCAPI keep the historical `dw.ocapi.shop.*` names even when the caller is SCAPI, so an existing OCAPI hook needs no renaming. Not every name follows that pattern, though: platform hooks such as `dw.order.calculate` sit under `dw.order.*`, and Commerce App extension points under `sfcc.app.*`. The mechanics haven't changed, so I won't repeat them here; [Using OCAPI and SCAPI Hooks in SFCC](/how-to-use-ocapi-scapi-hooks/) has the `hooks.json` details.
 
 Three rules from the docs matter in practice:
 
-- **SCAPI needs a switch.** Hook execution for the Commerce APIs is enabled in Business Manager under Administration > Global Preferences > Feature Switches. If hooks silently don't fire, check this before anything else.
-- **Names must match.** The exported function name must match the hook name without its package prefix. `sfcc.app.tax.calculate` exports `calculate`.
+- **SCAPI needs a switch.** Hook execution for the Commerce APIs is enabled in Business Manager under Administration > Global Preferences > Feature Switches. You need the Account Manager role Business Manager Administrator to flip it. If hooks silently don't fire, check this before anything else, and then check the `siteId`: site-specific hooks are skipped without an error when the request doesn't send one.
+- **Names must match.** The exported function name must match the hook name without the package qualification, so `dw.ocapi.shop.basket.billing_address.beforePUT` is exported as `beforePUT`.
 - **Errors have consequences.** In a Shopper API hook, returning `Status.ERROR` rolls back and returns HTTP 400, and an uncaught exception returns HTTP 500. Commerce App extension points set their own rules, and `sfcc.app.tax.calculate` blocks on both.
 
 ### The Calculate Hook
@@ -88,14 +91,14 @@ HookMgr.callHook('dw.order.calculate', 'calculate', basket);
 
 The calling code passes the hook name, the function name, and the basket. Nothing else is needed.
 
-Per the docs, if a Shopper API hook returns a value, it skips the system implementation of that hook and any hooks registered after it, and the docs recommend returning nothing so that important functions like the cart calculate hook still run. If your calculate hook is shared with controllers and opens its own transaction, that breaks SCAPI, so branch with `request.isSCAPI()` where the behaviour has to differ. And if your calculation comes from SFRA's `app_storefront_base`, SiteGenesis, or a custom `dw.order.calculate` hook, it [can bypass the Commerce App extension points](https://developer.salesforce.com/docs/commerce/sfnext/guide/building-your-app.html). The documented fix is to call `TaxMgr.applyTax` and `ShippingMgr.applyShipping` from your `calculate.js` instead of calling the `dw.order.calculateTax` and `dw.order.calculateShipping` hooks directly. It only matters if you install a tax or shipping Commerce App, and the install-time warning doesn't block installation.
+Per the docs, if a Shopper API hook returns a value, it skips the system implementation of that hook and any hooks registered after it, and the docs recommend returning nothing so that important functions like the cart calculate hook still run. State-changing SCAPI calls already run your hooks inside the platform's own transaction (that is what a `Status.ERROR` rolls back). So if your calculate hook is shared with controllers and opens its own transaction, that breaks SCAPI, so branch with `request.isSCAPI()` where the behaviour has to differ. And if your calculation comes from SFRA's `app_storefront_base`, SiteGenesis, or a custom `dw.order.calculate` hook, it [can bypass the Commerce App extension points](https://developer.salesforce.com/docs/commerce/sfnext/guide/building-your-app.html). The documented fix is to call `TaxMgr.applyTax` and `ShippingMgr.applyShipping` from your `calculate.js` instead of calling the `dw.order.calculateTax` and `dw.order.calculateShipping` hooks directly. It only matters if you install a tax or shipping Commerce App, and the install-time warning doesn't block installation.
 
 > [!WARNING]
 > **Which script version does the calculate hook run?** Two hook names are in play. The [Script API reference for `CalculateHooks`](https://developer.salesforce.com/docs/commerce/b2c-commerce/references/b2c-script-api/dw.order.hooks.CalculateHooks.html) says the default `dw.order.calculate` implementation falls back to the older `dw.ocapi.shop.basket.calculate` hook, which is deprecated and writes to the deprecated API usage logs, and it tells you to override `dw.order.calculate` instead. So if your cartridge registers `dw.order.calculate`, that is the version that runs; if it only registers the old name, the default implementation calls that. Registered hooks run in cartridge-path order, so a second cartridge registering the same hook changes the outcome, and Commerce App tax providers sit outside that ordering. I found nothing that says Storefront Next picks a different script, but log from the hook on your own instance before you rely on it.
 
 ## Cartridges and Jobs Must Stay on the Path
 
-Hooks and custom job steps are registered through cartridges (`hooks.json` and `steptypes.json`), and the code behind your services lives there too, so a cartridge only counts when it is on the site's cartridge path (or the Business Manager site's path, for organisation-level resources). Services (the wrappers SFCC uses for calls to external systems) are configured in Business Manager, but the code that calls them is not. The path is searched left to right, and for files the first match wins; the [cartridge path post](/sfcc-cartridge-path-overrides-explained/) shows what that means for overrides. Hooks are the exception: every module registered for an extension point runs, in cartridge-path order. All of this is general platform behaviour from the [Cartridges guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-cartridges.html), and the Storefront Next Page Designer guide still has you add `app_storefrontnext_base` to the path.
+Hooks and custom job steps are registered through cartridges (`hooks.json` and `steptypes.json`), and the code behind your services lives there too, so a cartridge only counts when it is on the site's cartridge path (or the Business Manager site's path, for organisation-level resources). Services (the wrappers SFCC uses for calls to external systems) are configured in Business Manager, but the code that calls them is not. The path is searched left to right, and for files the first match wins; the [cartridge path post](/sfcc-cartridge-path-overrides-explained/) shows what that means for overrides. Hooks are the exception: every module registered for an extension point runs, in cartridge-path order. For Shopper API extension points that comes with the catch from earlier: a module that returns a value stops the chain. Hooks for custom extension points (the ones you call yourself through `HookMgr`) always run every registered module. All of this is general platform behaviour from the [Cartridges guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-cartridges.html), and the Storefront Next Page Designer guide still has you add `app_storefrontnext_base` to the path.
 
 Don't remove a cartridge because "the frontend is React now". A job is configured in Business Manager, but any custom step it uses comes from a `steptypes.json` in a cartridge, so a nightly export built on custom steps stops working once that cartridge leaves the path or its code version is no longer active. The same goes for hooks, and for the code behind your services; the service configurations themselves stay in Business Manager.
 
@@ -105,10 +108,43 @@ If you plan to install a tax or shipping Commerce App, SFRA's `app_storefront_ba
 
 Here is the most useful new bridge. The storefront doesn't run on the instance, so it can't call `Site.getCurrent().getCustomPreferenceValue()`. Instead, preferences are synced into the Managed Runtime (MRT) data store, and the app reads them from there. The [data store guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-data-store.html) describes the setup:
 
-1. Register `dataStoreMiddlewareLazy` in `src/root.tsx`, after `siteContextMiddleware`. Middleware is code that runs on every request before the page loader, and this one prepares the preference lookup. It must come after `siteContextMiddleware` because the site ID has to resolve first. The retail template already does this.
+1. Register `dataStoreMiddlewareLazy` in `src/root.tsx`, after `siteContextMiddleware`. Middleware is code that runs on every request before the page loader, and this one prepares the preference lookup. It's an array of middleware functions, not a single function, so you spread it into the list. It must come after `siteContextMiddleware` because the site ID has to resolve first. The retail template already does this.
 2. Site preferences land under the key `<siteId>-custom-site-preferences`, and global ones under `custom-global-preferences`.
-3. In a loader (the React Router function that fetches data on the server for a route), call `getSitePreferencesLazy(context)` or `getCustomGlobalPreferencesLazy(context)`. Both return a promise of a key-value record, or `null` when the entry is missing, so add a fallback like `?? {}`.
+3. In a loader (the React Router function that fetches data on the server for a route) or an action, call `getSitePreferencesLazy(context)` or `getCustomGlobalPreferencesLazy(context)`. Both return a promise of a key-value record, or `null` when the entry is missing, so add a fallback like `?? {}`.
 4. Pass the values to components through `useLoaderData`. There's no client-side hook.
+
+Put together, it looks like this (adapted from the data store guide):
+
+```ts
+// src/root.tsx
+import { dataStoreMiddlewareLazy } from "@salesforce/storefront-next-runtime/data-store";
+
+export const middleware: MiddlewareFunction[] = [
+  siteContextMiddleware,
+  ...dataStoreMiddlewareLazy, // spread: it's an array
+  // ... rest of middleware
+];
+```
+
+```ts
+// src/routes/home.tsx
+import {
+  getCustomGlobalPreferencesLazy,
+  getSitePreferencesLazy,
+} from "@salesforce/storefront-next-runtime/data-store";
+
+export async function loader({ context }: Route.LoaderArgs) {
+  const sitePrefs = (await getSitePreferencesLazy(context)) ?? {};
+  const globalPrefs = (await getCustomGlobalPreferencesLazy(context)) ?? {};
+
+  return {
+    showBanner: Boolean(sitePrefs.showBanner),
+    enableChat: Boolean(globalPrefs.enableChat),
+  };
+}
+```
+
+`showBanner` and `enableChat` stand in for your own custom attribute IDs. The values arrive as plain JSON, so cast or validate them before you trust their type.
 
 Sensitive values such as passwords are masked in the store and come back masked. A single preference can't exceed 380 KiB, and larger values don't sync. If the store is unreachable, `SFNEXT_DATA_STORE_UNAVAILABLE_MODE` defaults to `fallback` and returns an empty object, so set it to `throw` if you'd rather fail loudly. For local development, seed values with `MRT_DATA_STORE_DEFAULTS`.
 
@@ -122,13 +158,13 @@ That delay is gone. The [MRT release notes](https://developer.salesforce.com/doc
 
 | Concern | Where it lives | How the storefront reaches it |
 | --- | --- | --- |
-| Rendering, routing, components | Storefront Next on MRT | Runs in the React app |
+| Rendering, routing, components | Storefront Next on MRT (hybrid: SFRA or SiteGenesis for the routes the CDN sends there) | Runs in the React app |
 | Page Designer metadata | `app_storefrontnext_base` cartridge, plus page manifests built by the platform | Cartridge deployed to the instance; system jobs push the manifests to the MRT data store |
 | Basket and order calculation | Default `dw.order.calculate` hook, that your cartridge can override | Triggered implicitly by SCAPI basket and order calls |
 | Custom OCAPI/SCAPI hooks | Your cartridges | SCAPI, with hook execution enabled |
 | Custom SCAPI endpoints | Custom API in your cartridge, on the site's cartridge path | The storefront calls it like any other SCAPI endpoint |
 | Scheduled jobs, services | Cartridges on the instance | Not called by the storefront; run by the platform, or called from hooks and custom APIs |
-| Custom site preferences | Business Manager | MRT data store, read in loaders |
+| Custom site preferences | Business Manager | MRT data store, read in loaders and actions |
 | Tax providers | Commerce App extension points | The platform calls the registered provider through the Extension Registry |
 
 If a row feels ambiguous, ask one question: does it render something, or does it decide something every channel has to agree on? Rendering moved to React. Those decisions stayed behind the API, and the cartridge that holds that logic stays on the path.
