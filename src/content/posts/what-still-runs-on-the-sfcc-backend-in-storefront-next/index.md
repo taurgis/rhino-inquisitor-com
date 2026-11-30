@@ -154,6 +154,8 @@ Until October 2026, site preferences synced to Managed Runtime periodically, so 
 
 That delay is gone. The [MRT release notes](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-release-notes.html) say that since B2C Commerce 26.10 (enabled for all customers on 30 October 2026) preference changes reach the storefront shortly after you save them, with no action on your side. So if a preference still looks stale, I'd check the key name, the site ID, the middleware order, the 380 KiB limit, and the B2C Target Info and Site IDs on the environment before blaming the sync timing.
 
+One more suspect lives on the storefront side. Since version 1.1.0, the `@salesforce/storefront-next-runtime` package can keep preference entries in memory per warm server container, to spare the data store from repeat reads. It's off by default and switched on with `MRT_DATA_STORE_CACHE_ENABLED=true`. When it's on, entries live for `MRT_DATA_STORE_CACHE_TTL` milliseconds, 300000 by default. So with the cache enabled, a few minutes of stale preferences is by design: the platform delivered the change, and your own cache is still serving the old value.
+
 ## What Lives Where
 
 | Concern | Where it lives | How the storefront reaches it |
