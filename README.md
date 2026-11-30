@@ -92,3 +92,5 @@ This is a static site with no server-side application or user data. See [SECURIT
 If the writing here is useful, you can buy me a coffee.
 
 [![Buy Me a Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/taurgis)
+
+The same link is in the site footer, on a homepage card between the featured article and Explore SFCC, and on article pages under the contents rail (at the end of the article on narrow screens). Details: [docs/development/buy-me-a-coffee.md](docs/development/buy-me-a-coffee.md).

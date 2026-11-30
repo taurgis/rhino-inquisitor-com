@@ -102,7 +102,12 @@
             {{ end }}
           </section>
 
-          {{ partial "article/toc.html" (dict "page" .) }}
+          <div class="article-rail">
+            {{ partial "article/toc.html" (dict "page" .) }}
+            {{ if $isPost }}
+              {{ partial "site/support-card.html" (dict "place" "article") }}
+            {{ end }}
+          </div>
         </div>
 
         {{ partial "article/related-content.html" (dict "page" .) }}

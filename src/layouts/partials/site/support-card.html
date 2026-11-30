@@ -1,0 +1,18 @@
+{{ $href := "https://buymeacoffee.com/taurgis" }}
+{{ $place := .place }}
+{{ if eq $place "home" }}
+  <section class="support-card support-card--home" aria-labelledby="support-card-heading">
+    <div class="support-card__copy">
+      <p class="support-card__kicker">Support</p>
+      <h2 id="support-card-heading">Support the blog</h2>
+      <p>Like what you read here? You can support the blog on Buy Me a Coffee.</p>
+    </div>
+    <a class="support-card__button" href="{{ $href }}" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
+  </section>
+{{ else if eq $place "article" }}
+  <aside class="support-card support-card--rail" aria-label="Support this blog">
+    <p class="support-card__kicker">Support</p>
+    <p class="support-card__line">Support the blog on Buy Me a Coffee.</p>
+    <a class="support-card__button support-card__button--compact" href="{{ $href }}" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
+  </aside>
+{{ end }}
