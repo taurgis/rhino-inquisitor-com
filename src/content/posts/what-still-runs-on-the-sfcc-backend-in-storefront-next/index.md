@@ -5,7 +5,7 @@ description: >-
 date: "2026-11-30T09:00:00.000Z"
 lastmod: "2026-11-30T09:00:00.000Z"
 url: "/what-still-runs-on-the-sfcc-backend-in-storefront-next/"
-draft: true
+draft: false
 heroImage: "what-still-runs-on-the-sfcc-backend-in-storefront-next-hero.jpg"
 heroImageAlt: "Cartoon rhino standing on a bridge between a React storefront and an SFCC backend building with cartridges and jobs"
 categories:
