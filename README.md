@@ -3,6 +3,7 @@
 [![Deploy to GitHub Pages](https://github.com/taurgis/rhino-inquisitor-com/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/taurgis/rhino-inquisitor-com/actions/workflows/deploy-pages.yml)
 [![Code License: MIT](https://img.shields.io/badge/code%20license-MIT-blue.svg)](LICENSE)
 [![Content License: CC BY-NC-ND 4.0](https://img.shields.io/badge/content%20license-CC%20BY--NC--ND%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-nd/4.0/)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/taurgis)
 
 **[rhino-inquisitor.com](https://rhino-inquisitor.com/)** is a technical blog with articles, migration notes, and platform guidance — practical, hands-on write-ups rather than high-level opinion pieces.
 
@@ -85,3 +86,11 @@ This is a static site with no server-side application or user data. See [SECURIT
 
 - Use relative links for internal references.
 - Keep this README current when major structure or process changes occur.
+
+## Support
+
+If the writing here is useful, you can buy me a coffee.
+
+[![Buy Me a Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/taurgis)
+
+The same link is in the site footer, on a homepage card between the featured article and Explore SFCC, and on article pages under the contents rail (at the end of the article on narrow screens). Details: [docs/development/buy-me-a-coffee.md](docs/development/buy-me-a-coffee.md).

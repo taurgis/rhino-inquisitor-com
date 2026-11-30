@@ -5506,3 +5506,166 @@ width: min(calc(100% - 2rem), var(--content-width));
 gap: 1.25rem;
 }
 }
+
+/* Buy Me a Coffee support card — homepage band and article contents rail. */
+.support-card__kicker {
+  margin: 0 0 0.35rem;
+  color: var(--faint, #6e665b);
+  font-family: var(--mono, "JetBrains Mono", monospace);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.support-card__copy h2,
+.support-card__line {
+  margin: 0;
+  color: var(--ink, #211d18);
+  font-family: var(--serif, "Newsreader", Georgia, serif);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+.support-card__copy h2 {
+  font-size: 1.5rem;
+}
+
+.support-card__copy p:last-child {
+  margin: 0.4rem 0 0;
+  color: #544d43;
+  font-family: var(--sans, "Public Sans", system-ui, sans-serif);
+  font-size: 0.975rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.support-card__line {
+  font-size: 1.15rem;
+}
+
+.support-card__button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.7rem 1.3rem;
+  border-radius: 100px;
+  background: var(--navy, #123a5e);
+  color: var(--on-dark, #f6f2ea);
+  font-family: var(--sans, "Public Sans", system-ui, sans-serif);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.support-card__button--compact {
+  min-height: 2.25rem;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.875rem;
+}
+
+.support-card__button:hover,
+.support-card__button:focus-visible {
+  color: #fff;
+  background: var(--navy-deep, #0e2c47);
+}
+
+.support-card--home {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem 2rem;
+  margin: 0 0 2.75rem;
+  padding: 1.35rem 1.5rem;
+  border: 1px solid var(--rule, #e2dacc);
+  border-radius: 0.875rem;
+  background: var(--panel, #fbf8f1);
+}
+
+.support-card__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.support-card--rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0.95rem 1rem 1rem;
+  border: 1px solid var(--surface-border, #e2dacc);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--panel, #fbf8f1);
+  justify-self: stretch;
+}
+
+.article-rail {
+  display: contents;
+}
+
+@container article-shell (min-width: 48rem) {
+  .article-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-self: start;
+    position: sticky;
+    top: 6rem;
+    min-width: 0;
+  }
+
+  .article-rail .article-toc--desktop {
+    position: static;
+    top: auto;
+    max-height: min(22rem, calc(100dvh - 18rem));
+  }
+}
+
+@container article-shell (max-width: 47.99rem) {
+  .article-body {
+    order: 1;
+  }
+
+  .support-card--rail {
+    order: 2;
+    justify-self: stretch;
+    width: auto;
+    margin-inline: 0;
+  }
+
+  .article-toc--mobile {
+    order: 3;
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .support-card--home {
+    margin-inline: 2.125rem;
+  }
+}
+
+@media (max-width: 52.0625rem) {
+  .support-card--home {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+    margin: 0 1.25rem 1.5rem;
+    padding: 1.1rem 1.1rem 1.15rem;
+  }
+
+  .support-card--home .support-card__copy h2 {
+    font-size: 1.3rem;
+  }
+
+  .support-card--home .support-card__button {
+    width: 100%;
+  }
+}
