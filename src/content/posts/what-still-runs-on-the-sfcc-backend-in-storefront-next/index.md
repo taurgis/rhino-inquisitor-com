@@ -52,15 +52,22 @@ The extensibility post is live now: [Storefront Next Extensibility Explained](/s
 The frontend has moved out of the instance; everything behind the API stays put. The storefront talks to SCAPI; SCAPI talks to the platform; the platform runs your cartridges, hooks, and jobs.
 
 ```mermaid
-flowchart LR
-    Shopper --> App["Storefront Next\n(React, on MRT)"]
-    App -->|SCAPI| Platform["SFCC instance"]
-    Platform --> Hooks["Script hooks\n(cartridge code)"]
-    Platform --> Jobs["Jobs and services"]
-    Platform --> Prefs["Site preferences"]
-    Prefs -->|synced| Store["MRT data store"]
-    Platform -->|page manifests| Store
-    Store --> App
+flowchart TB
+    UI["Browser: React UI"] <--> CDN{"eCDN"}
+    CDN --> SSR
+    CDN -. "hybrid legacy routes" .-> Legacy
+    subgraph MRT["Managed Runtime (server-side)"]
+        SSR["Loaders and middleware"] --> Store[("MRT data store")]
+    end
+    SSR == SCAPI ==> API
+    subgraph SFCC["SFCC instance"]
+        API["SCAPI and Custom APIs"] --> Code["Cartridges and script hooks"]
+        API --> Reg["Extension Registry (Commerce Apps)"]
+        Jobs["Jobs and services"]
+        BM["Business Manager and Page Designer"]
+        Legacy["SFRA / SiteGenesis"]
+    end
+    BM -. "preferences and page manifests" .-> Store
 ```
 
 Nothing about your Business Manager, your catalogue, your promotions, or your order management has moved. What went away, for every route Storefront Next serves, is the controller-and-ISML rendering layer (controllers handled requests, and ISML templates produced the HTML in SFRA). In a [hybrid setup](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-hybrid.html), some routes, such as `/cart` and `/checkout`, still render through SFRA or SiteGenesis. The CDN decides that: eCDN origin rules in production, and the routing rules of the local proxy during development. The app's `legacyRoutes` setting only lists those routes for React Router, so a link to one of them [forces a full page load](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/sfnext-hybrid-proxy-local-dev.html) instead of ending in a client-side 404. Everything that was never about rendering stays where it was, although how the storefront reaches it has changed.
