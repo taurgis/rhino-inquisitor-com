@@ -46,6 +46,7 @@ const indexableBaseSchema = z
     url: nonEmptyString,
     draft: z.boolean(),
     heroImage: optionalString,
+    heroImageAlt: optionalString,
     canonical: optionalString,
     aliases: z.array(nonEmptyString).optional(),
     seo: seoSchema,
@@ -72,6 +73,7 @@ const categorySchema = z
     description: nonEmptyString,
     draft: z.boolean(),
     heroImage: optionalString,
+    heroImageAlt: optionalString,
     canonical: optionalString,
     seo: seoSchema,
     params: DiscoveryParamsSchema.optional()

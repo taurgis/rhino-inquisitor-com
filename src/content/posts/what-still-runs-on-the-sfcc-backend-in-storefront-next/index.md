@@ -7,7 +7,7 @@ lastmod: "2026-12-01T10:00:00.000Z"
 url: "/what-still-runs-on-the-sfcc-backend-in-storefront-next/"
 draft: false
 heroImage: "what-still-runs-on-the-sfcc-backend-in-storefront-next-hero.jpg"
-heroImageAlt: "Cartoon rhino standing on a bridge between a React storefront and an SFCC backend building with cartridges and jobs"
+heroImageAlt: "A cartoon rhino in work clothes stands on a wooden bridge holding a rolled blueprint, between a glass building showing a page layout and a brick factory with gears, a clock, and crates."
 categories:
   - Salesforce Commerce Cloud
   - Technical

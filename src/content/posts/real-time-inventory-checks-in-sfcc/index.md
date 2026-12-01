@@ -4,10 +4,11 @@ description: >-
   Learn when real-time inventory checks improve the customer experience, where
   they add risk, and how to balance speed with accuracy.
 date: '2026-02-09T11:11:31.000Z'
-lastmod: '2026-07-04T17:47:13.000Z'
+lastmod: '2026-11-30T23:00:00.000Z'
 url: /real-time-inventory-checks-in-sfcc/
 draft: false
 heroImage: stampede-to-a-single-endpoin-t-scaled-2d591aef78.jpeg
+heroImageAlt: "A herd of rhinos walks across a dusty plain toward one glowing doorway on the horizon."
 categories:
   - Architecture
   - Salesforce Commerce Cloud

@@ -4,6 +4,7 @@
     {{ with index . "title" }}{{ $.Scratch.Set "seoTitleOverride" . }}{{ end }}
     {{ with index . "description" }}{{ $.Scratch.Set "seoDescriptionOverride" . }}{{ end }}
     {{ with index . "ogImage" }}{{ $.Scratch.Set "seoImageOverride" . }}{{ end }}
+    {{ with index . "ogImageAlt" }}{{ $.Scratch.Set "seoImageAltOverride" . }}{{ end }}
   {{ end }}
   {{ partial "seo/head-meta.html" . }}
 {{ end }}

@@ -5,10 +5,11 @@ description: >-
   on SFCC and PWA Kit AI work, with Bonsai, the b2c CLI, and Headroom as
   examples.
 date: '2026-07-12T09:00:00.000Z'
-lastmod: '2026-07-12T09:00:00.000Z'
+lastmod: '2026-11-30T23:00:00.000Z'
 url: /tokens-arent-free-picking-models-and-keeping-agents-grounded/
 draft: false
 heroImage: the-ai-composer-48f0e91bb0.jpeg
+heroImageAlt: "A cartoon rhino in an orange jacket and bow tie conducts an orchestra of small robots seated at music stands."
 categories:
   - AI
   - Salesforce Commerce Cloud

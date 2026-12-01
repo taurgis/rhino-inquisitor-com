@@ -51,7 +51,7 @@ A senior SFCC developer/architect writing for practitioners already on the platf
 
 ## Front matter contract
 
-Follow `src/archetypes/posts.md` and this field order: `title`, `description`, `date`, `lastmod`, `url`, `draft`, `heroImage`, `categories`, `tags`, `author`, `takeaways`.
+Follow `src/archetypes/posts.md` and this field order: `title`, `description`, `date`, `lastmod`, `url`, `draft`, `heroImage`, `heroImageAlt`, `categories`, `tags`, `author`, `takeaways`.
 
 - `title`: Title Case, ≤ ~60 chars, often a `Metaphor: Literal` colon pair ("Field Guide to Custom Caches: Wielding a Double-Edged Sword"). Titles may be shorter than the slug — never change an existing `url` to match a title.
 - `description`: folded scalar (`>-`), 120–155 chars, benefit-first ("Learn when custom caches help in SFCC, where they create risk, and how to use them safely...") — never "This post..." or a pasted opening sentence.
@@ -113,6 +113,8 @@ Many posts teach mechanisms in prose with inline backticks (`dw.system.CacheMgr`
 ## Images
 
 `img-caption` is the only image shortcode. Alt text describes the image ("A cartoon rhino developer, dressed as a conductor..."); the caption carries the argument, not a description ("Naive real-time inventory checks can overload the very systems they depend on."). Never restate the caption in the paragraph after the figure, and never prefix captions with "Figure 1:" — see the `image-caption-writing` skill (RHI-094).
+
+`heroImageAlt` describes the hero image itself. Social previews reuse that sentence for `og:image:alt` and `twitter:image:alt`. See `docs/seo/social-link-previews.md`.
 
 Name new image files with plain descriptive kebab-case (`migration-ticket-board.jpg`), stored in the post's own folder. The hash suffixes on older filenames (`self-inflicted-dos-f3485c24ab.png`) are WordPress-migration legacy — do not generate new ones.
 
