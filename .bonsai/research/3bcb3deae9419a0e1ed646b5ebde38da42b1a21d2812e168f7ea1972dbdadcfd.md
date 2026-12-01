@@ -18,20 +18,19 @@ format_available:
   - detailed
 tier: standard
 ttl: 
-fetched_at: 2026-07-21T08:20:38.550Z
-validated_at: 2026-07-21T08:20:38.550Z
-stale_after: 2026-08-20T08:20:38.550Z
+fetched_at: 2026-12-01T07:11:56.505Z
+validated_at: 2026-12-01T07:11:56.505Z
+stale_after: 2026-12-31T07:11:56.505Z
 capture_method: route_markdown
 extraction_status: extracted
 extraction_confidence: high
 quality_notes:
   - captured from public Markdown/MDX source: https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.md
-  - auto-generated tags via keyword extraction
 supplied_at: 
 supplied_by: 
-etag: "5bec1b3820dca2cacdbb488b3c235516"
-last_modified: Tue, 21 Jul 2026 01:09:03 GMT
-content_hash: c69e89fa0b627f5d073745e9cbb46912c908bdba3e9ee89ca80ff21a6f493bf6
+etag: "bbed9a1c81f6ccc69deb2c15ead8fd71"
+last_modified: Tue, 01 Dec 2026 01:45:43 GMT
+content_hash: 8c08bc9ef28fa6dba46408de1a1d064815446784710d2f53c8add3b380ebe487
 token_estimate:
   compressed: 1541
   detailed: 1802
@@ -175,7 +174,7 @@ When multiple components target the same `targetId`, they are rendered in ascend
 
 Context providers declared in `contextProviders` are similarly injected at build time by replacing the `<UITargetProviders>` placeholder in `root.tsx` with nested provider wrappers.
 
-> **Important:** Changes to `target-config.json` during development automatically restart the Vite dev server so the registry is rebuilt.
+:::important Changes to `target-config.json` during development automatically restart the Vite dev server so the registry is rebuilt. :::
 
 #### Extension routes
 
@@ -337,7 +336,9 @@ When multiple components target the same `targetId`, they are rendered in ascend
 
 Context providers declared in `contextProviders` are similarly injected at build time by replacing the `<UITargetProviders>` placeholder in `root.tsx` with nested provider wrappers.
 
-> **Important:** Changes to `target-config.json` during development automatically restart the Vite dev server so the registry is rebuilt.
+:::important
+Changes to `target-config.json` during development automatically restart the Vite dev server so the registry is rebuilt.
+:::
 
 #### Extension routes
 
