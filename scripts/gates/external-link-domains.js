@@ -427,6 +427,7 @@ const DOMAIN_RULES = Object.freeze({
   'www.sap.com': STATUS,
   'www.sfcclearning.com': STATUS,
   'www.signifyd.com': STATUS,
+  'www.sitemaps.org': STATUS,
   'www.sitepoint.com': STATUS,
   'www.six-payment-services.com': STATUS,
   'www.theverge.com': STATUS,
