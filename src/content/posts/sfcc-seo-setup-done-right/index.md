@@ -6,7 +6,7 @@ date: "2026-12-07T09:00:00.000Z"
 lastmod: "2026-12-07T09:00:00.000Z"
 url: /sfcc-seo-setup-done-right/
 draft: true
-heroImage: sfcc-seo-setup-done-right-hero.png
+heroImage: sfcc-seo-setup-done-right-hero.jpg
 heroImageAlt: >-
   A cartoon rhino detective in a trench coat inspecting a long scroll of URLs with a magnifying glass, one URL circled in amber.
 categories:
