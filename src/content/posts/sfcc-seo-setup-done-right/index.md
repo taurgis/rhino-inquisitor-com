@@ -3,7 +3,7 @@ title: "SFCC SEO Setup Done Right: Sitemaps, Hostnames, and SEO URLs"
 description: >-
   Learn how the SFCC sitemap job picks hostnames, how aliases and alternate URLs fit in, and why Page Designer SEO URLs end up with a doubled path.
 date: "2026-12-07T09:00:00.000Z"
-lastmod: "2026-12-07T15:00:00.000Z"
+lastmod: "2026-12-08T09:00:00.000Z"
 url: /sfcc-seo-setup-done-right/
 draft: false
 heroImage: sfcc-seo-setup-done-right-hero.jpg
@@ -65,19 +65,28 @@ Work through this checklist on each instance:
 
 1. Open `Merchant Tools > Site > SEO & Discoverability > Aliases` and confirm every real storefront hostname (one per locale, if you use one) is listed, together with the instance hostname that the platform needs for itself.
 2. Open the sitemap settings (`Merchant Tools > Site > SEO > Sitemaps`) and set the `Hostnames` tab explicitly. Do not rely on the default.
-3. Check whether your alias file has a `settings` block with `job-hostnames`. The hostname alias documentation says these are used for URL generation within the job context, only if the HTTP or HTTPS hostnames are not defined for the same site. They can be locale-specific, with a fallback from country to language to default locale, and they may only contain hostnames that point to the site. The same page says `settings` only works when the site has one primary domain. Its example looks like this:
-
-   ```json
-   "settings" :
-   { "job-hostnames" : { "default":"www.my-default-host.com", "de":"www.my-de-host.com", "en":"www.my-en-host.com" } },
-   "www.my-default-host.com":[{}],
-   "www.my-de-host.com":[{}],
-   "www.my-en-host.com":[{}],
-   ```
-
+3. Check whether your alias file has a `settings` block with `job-hostnames`. The hostname alias documentation says these are used for URL generation within the job context, only if the HTTP or HTTPS hostnames are not defined for the same site. They can be locale-specific, with a fallback from country to language to default locale, and they may only contain hostnames that point to the site. The same page says `settings` only works when the site has one primary domain. A complete alias file with job hostnames follows the list.
 4. Enter the ISO code of your default locale under the alternate URLs (hreflang) section.
 5. Rerun the job and read the output, not just the job log. A finished job tells you the files were written, not which hosts went into them, so search the generated index and the first sitemap file for the instance hostname.
 6. Repeat on every instance. Alias files are instance-specific and excluded from data replication, and sitemap settings cannot be replicated between Staging, Production and Development either.
+
+This is the alias file for step 3, built from the examples in the hostname alias documentation: the `__version` and `settings` wrapper, the `job-hostnames` mapping with a host per locale, and an entry for each host. Replace the example hostnames with your own, and keep the instance hostname in the file as well.
+
+```json
+{
+  "__version": "1",
+  "settings": {
+    "job-hostnames": {
+      "default": "www.my-default-host.com",
+      "de": "www.my-de-host.com",
+      "en": "www.my-en-host.com"
+    }
+  },
+  "www.my-default-host.com": [{}],
+  "www.my-de-host.com": [{}],
+  "www.my-en-host.com": [{}]
+}
+```
 
 > [!WARNING]
 > Fixing this on Staging does nothing for Production. Both the alias file and the sitemap settings are edited separately on each instance, so "it worked on Staging" tells you very little on go-live day.
