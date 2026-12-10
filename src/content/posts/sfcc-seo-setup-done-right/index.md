@@ -136,20 +136,23 @@ Start with the [Catalog and Content URL rules](https://help.salesforce.com/s/art
 
 The [Page Designer developer guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-dev-for-page-designer.html#page-and-component-content-asset-attributes) adds the missing piece: the content asset `page url` attribute is what Page Designer shows as the `seo url prefix` of a page, the Page Address (URL) field. What you type there is the name part of the URL, not the finished URL. The content URL rule then appends the ID, following the documented `/product-or-content-name/12345.html` shape. A Page Address of `about-us` on a page with the ID `about-us` therefore gives `about-us/about-us.html`, the doubled path from the example.
 
-So the field did exactly what it was built to do. The `Enable override with pageURL product|content attribute (if set)` checkbox on the Product|Content rule (`Merchant Tools > Site > SEO & Discoverability > URL Rules`) looks like the way out, because the help page says it overrides "specific endpoints". It does not remove the doubling. I tested it on a RefArch sandbox with the Content URL rule set to `[ folder ]`, on a page with the ID `rhino-seo-test` and the Page Address `rhino-seo-test`:
+So the field did exactly what it was built to do. The `Enable override with pageURL product|content attribute (if set)` checkbox on the Product|Content rule (`Merchant Tools > Site > SEO & Discoverability > URL Rules`) looks like the way out, because the help page says it overrides "specific endpoints". It does not remove the doubling. I tested it on a RefArch sandbox with the Content URL rule set to `[ folder ]` and the override on. All paths below sit under `/s/RefArch/`:
 
-- Override on: `/s/RefArch/rhino-seo-test/rhino-seo-test.html`, twice in a row.
-- Override off: `/rhino-seo-test.html`.
+| Page ID | Page Address (URL) | Storefront URL |
+| --- | --- | --- |
+| `rhino-seo-test` | `rhino-seo-test` | `rhino-seo-test/rhino-seo-test.html` |
+| `rhino-test-a` | (empty) | `rhino-test-a.html` |
+| `rhino-test-b` | `my-nice-url` | `my-nice-url/rhino-test-b.html` |
 
-With the override on, the Page Address only replaces the generated name part. The ID still follows it, because the ID "is required and always added automatically", in the words of the Catalog and Content URL rules page. So a Page Address that equals the page ID always produces the doubled path. Turning the override off makes the URL single again only because the rule then ignores your Page Address altogether.
+With the override on, the Page Address only replaces the generated name part. The ID still follows it, because the ID "is required and always added automatically", in the words of the Catalog and Content URL rules page. So a Page Address that equals the page ID always produces the doubled path. The Page Address is never the whole address either: `my-nice-url.html` returns a 404. With the override off, the first page came out as `/rhino-seo-test.html`, but only because the rule then ignores your Page Address altogether.
 
 The fix is in the values you enter:
 
-- Do not set the Page Address to the same value as the page ID. Leave it empty, or give it a value that differs from the ID. A Page Address of `company` on the page `about-us` reads as `company/about-us.html`, not as a stutter.
+- Do not set the Page Address to the same value as the page ID. Leave it empty, or give it a value that differs from the ID. A Page Address of `company` on the page `about-us` reads as `company/about-us.html`, not as a stutter. Just don't expect `company.html` to work on its own.
 - Pick a meaningful page ID when you create the page. That ID ends up in the URL no matter what you do with the Page Address, so `about-us` serves you better than `page-12`.
 
 > [!NOTE]
-> If you change URL mappings on Production, pair the change with redirects. The URL archive on Staging and Production redirects outdated category, folder and pipeline mappings, but product and content URLs are not in the directory (see [URL generation and conflict resolution](https://help.salesforce.com/s/articleView?id=cc.b2c_url_generation_and_conflict_resolution.htm&type=5) and [Configure SEO URLs](https://help.salesforce.com/s/articleView?id=cc.b2c_configuring_seo_urls.htm&type=5)). A changed Page Designer URL therefore gets no automatic redirect; add it yourself. That includes a live page whose URL changes because you cleared or changed a doubled Page Address. The Catalog and Content URLs page also advises against customising folder URLs because of global conflicts with category URLs.
+> If you change URL mappings on Production, pair the change with redirects. The URL archive on Staging and Production redirects outdated category, folder and pipeline mappings, but product and content URLs are not in the directory (see [URL generation and conflict resolution](https://help.salesforce.com/s/articleView?id=cc.b2c_url_generation_and_conflict_resolution.htm&type=5) and [Configure SEO URLs](https://help.salesforce.com/s/articleView?id=cc.b2c_configuring_seo_urls.htm&type=5)). A changed Page Designer URL therefore gets no documented automatic redirect; add it yourself. That includes a live page whose URL changes because you cleared or changed a doubled Page Address. In my sandbox test, SFCC did send the other shapes that still carry the page ID to the current URL (`rhino-test-a/rhino-test-a.html` and `rhino-test-b.html` both landed on the right address), but the help pages don't describe that behaviour. An address without the ID, like `my-nice-url.html`, still returned a 404, so expect an old URL such as `/en/about-us` to need its own redirect. Check on your own instance before you rely on any of it. The Catalog and Content URLs page also advises against customising folder URLs because of global conflicts with category URLs.
 
 ### Two URLs, One Page
 
