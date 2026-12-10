@@ -3,7 +3,7 @@ title: "SFCC SEO Setup Done Right: Sitemaps, Hostnames, and SEO URLs"
 description: >-
   Learn how the SFCC sitemap job picks hostnames, how aliases and alternate URLs fit in, and why Page Designer SEO URLs end up with a doubled path.
 date: "2026-12-07T09:00:00.000Z"
-lastmod: "2026-12-08T09:00:00.000Z"
+lastmod: "2026-12-10T09:00:00.000Z"
 url: /sfcc-seo-setup-done-right/
 draft: false
 heroImage: sfcc-seo-setup-done-right-hero.jpg
@@ -21,7 +21,7 @@ tags:
 author: Thomas Theunen
 takeaways:
   - "Explains how hostname aliases, job hostnames and the sitemap Hostnames tab decide which hosts end up in sitemap_index.xml"
-  - "Shows how the documented seo url prefix and content URL rule produce the doubled Page Designer path, and how the pageURL override fixes it"
+  - "Shows how the documented seo url prefix and content URL rule produce the doubled Page Designer path, and why the pageURL override does not remove it"
   - "Covers how Storefront Next and the Shopper SEO API change who owns the URL, and how eCDN routing rules decide which hostname reaches which origin"
 ---
 You open `sitemap_index.xml` on a freshly configured French and English site. Between the neat CNAME URLs sits a line starting with the long, ugly instance hostname. A day later, someone from marketing asks why `/en/about-us` now lives at `/en/about-us/about-us.html` after they "fixed" the SEO URL of a Page Designer page.
@@ -134,12 +134,22 @@ Now to the second headache. Page Designer pages are stored as content assets, so
 
 Start with the [Catalog and Content URL rules](https://help.salesforce.com/s/articleView?id=cc.b2c_creating_catalog_content_urls.htm&type=5). The ID is always appended automatically, so you never add it to the rule yourself. You can swap the `/` before the ID for a dash, but the same page warns that IDs containing dashes, like `about-us`, can then fail to resolve. (The trailing-slash option only covers category and folder URLs.)
 
-The [Page Designer developer guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-dev-for-page-designer.html#page-and-component-content-asset-attributes) adds the missing piece: the content asset `page url` attribute is what Page Designer shows as the `seo url prefix` of a page. What you type there is a prefix, not the finished URL. The content URL rule then appends the ID, following the documented `/product-or-content-name/12345.html` shape. A prefix of `about-us` on a page with the ID `about-us` therefore gives `about-us/about-us.html`, the doubled path from the example.
+The [Page Designer developer guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-dev-for-page-designer.html#page-and-component-content-asset-attributes) adds the missing piece: the content asset `page url` attribute is what Page Designer shows as the `seo url prefix` of a page, the Page Address (URL) field. What you type there is the name part of the URL, not the finished URL. The content URL rule then appends the ID, following the documented `/product-or-content-name/12345.html` shape. A Page Address of `about-us` on a page with the ID `about-us` therefore gives `about-us/about-us.html`, the doubled path from the example.
 
-So the field did exactly what it was built to do. The documented fix is the `Enable override with pageURL product|content attribute (if set)` checkbox on the Product|Content rule (`Merchant Tools > Site > SEO & Discoverability > URL Rules`). With it on, the Page URL attribute overrides the automatically generated URL for that content asset; without it, the Catalog and Content URL rules page says "there is no way to override URLs for specific products|content asset."
+So the field did exactly what it was built to do. The `Enable override with pageURL product|content attribute (if set)` checkbox on the Product|Content rule (`Merchant Tools > Site > SEO & Discoverability > URL Rules`) looks like the way out, because the help page says it overrides "specific endpoints". It does not remove the doubling. I tested it on a RefArch sandbox with the Content URL rule set to `[ folder ]`, on a page with the ID `rhino-seo-test` and the Page Address `rhino-seo-test`:
+
+- Override on: `/s/RefArch/rhino-seo-test/rhino-seo-test.html`, twice in a row.
+- Override off: `/rhino-seo-test.html`.
+
+With the override on, the Page Address only replaces the generated name part. The ID still follows it, because the ID "is required and always added automatically", in the words of the Catalog and Content URL rules page. So a Page Address that equals the page ID always produces the doubled path. Turning the override off makes the URL single again only because the rule then ignores your Page Address altogether.
+
+The fix is in the values you enter:
+
+- Do not set the Page Address to the same value as the page ID. Leave it empty, or give it a value that differs from the ID. A Page Address of `company` on the page `about-us` reads as `company/about-us.html`, not as a stutter.
+- Pick a meaningful page ID when you create the page. That ID ends up in the URL no matter what you do with the Page Address, so `about-us` serves you better than `page-12`.
 
 > [!NOTE]
-> If you change URL mappings on Production, pair the change with redirects. The URL archive on Staging and Production redirects outdated category, folder and pipeline mappings, but product and content URLs are not in the directory (see [URL generation and conflict resolution](https://help.salesforce.com/s/articleView?id=cc.b2c_url_generation_and_conflict_resolution.htm&type=5) and [Configure SEO URLs](https://help.salesforce.com/s/articleView?id=cc.b2c_configuring_seo_urls.htm&type=5)). A changed Page Designer URL therefore gets no automatic redirect; add it yourself. The Catalog and Content URLs page also advises against customising folder URLs because of global conflicts with category URLs.
+> If you change URL mappings on Production, pair the change with redirects. The URL archive on Staging and Production redirects outdated category, folder and pipeline mappings, but product and content URLs are not in the directory (see [URL generation and conflict resolution](https://help.salesforce.com/s/articleView?id=cc.b2c_url_generation_and_conflict_resolution.htm&type=5) and [Configure SEO URLs](https://help.salesforce.com/s/articleView?id=cc.b2c_configuring_seo_urls.htm&type=5)). A changed Page Designer URL therefore gets no automatic redirect; add it yourself. That includes a live page whose URL changes because you cleared or changed a doubled Page Address. The Catalog and Content URLs page also advises against customising folder URLs because of global conflicts with category URLs.
 
 ### Two URLs, One Page
 
