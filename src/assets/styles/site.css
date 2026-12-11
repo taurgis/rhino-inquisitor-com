@@ -5015,6 +5015,29 @@ width: min(calc(100% - 2rem), var(--content-width));
   color: #3a342c;
 }
 
+/* YouTube channel CTA, styled after YouTube's own Subscribe button. */
+.home-redesign__button--youtube {
+  gap: 0.55rem;
+  padding-inline: 1.125rem 1.375rem;
+  background: #0f0f0f;
+  color: #fff;
+}
+
+.home-redesign__button--youtube:hover {
+  background: #272727;
+}
+
+.home-redesign__button-icon {
+  flex: none;
+}
+
+.home-redesign__button-handle {
+  margin-left: 0.15rem;
+  color: #b8b8b8;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
 .home-redesign__portrait {
   display: flex;
   flex-direction: column;

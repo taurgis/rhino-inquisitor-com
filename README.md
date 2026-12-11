@@ -94,3 +94,7 @@ If the writing here is useful, you can buy me a coffee.
 [![Buy Me a Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/taurgis)
 
 The same link is in the site footer, on a homepage card between the featured article and Explore SFCC, and on article pages under the contents rail (at the end of the article on narrow screens). Details: [docs/development/buy-me-a-coffee.md](docs/development/buy-me-a-coffee.md).
+
+## YouTube
+
+Videos are published on [YouTube (@rhino-inquisitor)](https://www.youtube.com/@rhino-inquisitor). The channel is linked from the homepage hero, the site footer, and the `sameAs` structured data. Details: [docs/development/youtube-channel-links.md](docs/development/youtube-channel-links.md).
