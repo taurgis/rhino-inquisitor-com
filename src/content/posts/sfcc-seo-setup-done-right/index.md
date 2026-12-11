@@ -3,7 +3,7 @@ title: "SFCC SEO Setup Done Right: Sitemaps, Hostnames, and SEO URLs"
 description: >-
   Learn how the SFCC sitemap job picks hostnames, how aliases and alternate URLs fit in, and why Page Designer SEO URLs end up with a doubled path.
 date: "2026-12-07T09:00:00.000Z"
-lastmod: "2026-12-10T09:00:00.000Z"
+lastmod: "2026-12-11T09:00:00.000Z"
 url: /sfcc-seo-setup-done-right/
 draft: false
 heroImage: sfcc-seo-setup-done-right-hero.jpg
@@ -89,7 +89,7 @@ This is the alias file for step 3, built from the examples in the hostname alias
 ```
 
 > [!WARNING]
-> Fixing this on Staging does nothing for Production. Both the alias file and the sitemap settings are edited separately on each instance, so "it worked on Staging" tells you very little on go-live day.
+> Fixing this on Staging does nothing for Production. Both the alias file and the sitemap settings are edited separately on each instance, so "it worked on Staging" tells you very little on go-live day. Put the sitemap on the go-live checklist, next to the redirect checks: after the first job run on Production, search `sitemap_index.xml` and a sitemap file for the instance hostname before you submit anything. Nobody opens the sitemap during a launch, so otherwise Search Console tends to be the first to notice.
 
 If you are on eCDN, the hostname-to-site routing is covered in [Let's GO-LIVE: eCDN](/lets-go-live-ecdn/), so I will not repeat the zone setup here.
 
