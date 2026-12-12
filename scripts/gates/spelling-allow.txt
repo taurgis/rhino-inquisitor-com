@@ -775,3 +775,7 @@ reimport
 untick
 googlebot
 prepended
+boostable
+ctrl
+cmd
+picklist
