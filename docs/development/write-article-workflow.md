@@ -22,7 +22,7 @@ This exists because authoring a post already means chaining research, `human-pro
 
 - From Claude Code: `Workflow({ name: 'write-article', args: '<topic brief>' })`, or pass `{ brief, notes, slugHint, depth, sandbox }` for extra context (`depth: 'thorough'` for higher-stakes posts; default is `'quick'`; `sandbox: false` skips every sandbox step, default is on).
 - Model assignment: research and the style/skills/duplicate-topic review run on Haiku; drafting, image-prompt generation, all verification passes, and the gate-check phase run on Sonnet. The three sandbox agents (`sandbox-research`, `sandbox-screenshots`, `sandbox-verify`) run on Opus at `high` effort; the `screenshot-redaction-check` runs on Sonnet at `high` effort. The per-chapter fact reviewers run on Sonnet at `high` effort, the per-chapter anti-ai-writing reviewers on Sonnet at `medium` effort; the chapter-listing step runs on Haiku at `low` effort.
-- Phases: `Research` (parallel: grounded web research + style/voice/duplicate review; early-exits on a near-duplicate topic) → `Draft` (write the post, then generate image prompt files) → `Verify` (in order: `human-prose-editing`, conditionally `beginner-technical-writing`, per-chapter fact-check (reviewers per chapter set by `depth`), per-chapter `anti-ai-writing` review, then a holistic read) → `Gate` (frontmatter/spelling/markdownlint/callout/when-published/preflight checks, an independent word-count check, and a manual SEO/content-quality checklist).
+- Phases: `Research` (parallel: grounded web research + style/voice/duplicate review; early-exits on a near-duplicate topic) → `Draft` (write the post, then generate image prompt files) → `Verify` (in order: `human-prose-editing`, conditionally `beginner-technical-writing`, per-chapter fact-check (reviewers per chapter set by `depth`), per-chapter `anti-ai-writing` review, a read-only junior-reader check, then a holistic read) → `Gate` (frontmatter/spelling/markdownlint/callout/when-published/preflight checks, an independent word-count check, and a manual SEO/content-quality checklist).
 
 ## Impact and verification
 
@@ -45,6 +45,56 @@ This exists because authoring a post already means chaining research, `human-pro
 - `.agents/skills/human-prose-editing/SKILL.md`, `.agents/skills/anti-ai-writing/SKILL.md`, `.agents/skills/beginner-technical-writing/SKILL.md`, `.agents/skills/web-research/SKILL.md`, `.agents/skills/image-caption-writing/SKILL.md`, `.agents/skills/audience-layering/SKILL.md`, `.agents/skills/code-walkthrough-authoring/SKILL.md` — skills it invokes or references
 - `.github/instructions/post-writing-skills.instructions.md` — the skill ordering/routing it follows
 - `.github/instructions/content-quality.instructions.md`, `.github/instructions/seo-compliance.instructions.md`, `.github/instructions/hugo-coding-standards.instructions.md` — the gates it checks against
+
+## Update: read-only junior-reader check at the end of Verify (2026-12-12)
+
+### Change summary
+
+The Verify phase now ends with a `junior-reader-check` agent (Sonnet, read-only)
+between `anti-ai-apply` and `holistic-read`. It reads the final post as a junior
+developer who knows basic web development but is new to SFCC, using the reader
+model from `.agents/skills/beginner-technical-writing/SKILL.md`, and reports
+every spot where that reader would get stuck.
+
+Nothing checked the finished text for this before. The
+`beginner-technical-writing` pass runs early in Verify, and only when the
+Research-phase classifier (Haiku, judging the brief before any draft exists)
+calls the post a teaching post. The fact-check and anti-ai passes after it
+rewrite sentences: precision fixes bring in new platform terms, and cuts can
+remove explanations the beginner pass added. The holistic read only judges
+voice and seams, not whether a learner can follow the post.
+
+### Old vs new behavior
+
+- **Before:** … → per-chapter `anti-ai-writing` review → `holistic-read`.
+  Readability for a junior was checked once, mid-phase, and only on posts
+  classified as teaching posts.
+- **After:** … → per-chapter `anti-ai-writing` review → `junior-reader-check`
+  → `holistic-read`. The check runs on every post. Teaching posts are held to
+  the full skill; other posts are only flagged for undefined platform terms,
+  logic jumps, and passages a junior could not follow at all.
+- The check does not edit the file, because another edit pass would need its own
+  anti-ai review. Each stuck point (chapter, quoted text, problem type, the
+  reader's question, and an optional suggestion) goes into `openItems` as
+  `kind: 'junior-reader'`, so the main agent puts it to the user through
+  `AskUserQuestion` with the other open items.
+- The report gains `verification.juniorReader` (`followable`, `stuckPoints`,
+  `verdict`).
+
+### Impact and verification
+
+Only the write-article workflow's Verify phase and its hand-off change; no site
+runtime or deploy gate is affected. A run spawns one extra Sonnet agent. To
+verify, run the workflow and confirm the Verify phase shows `junior-reader-check`
+after `anti-ai-apply` (or its skip log line) and before `holistic-read`, and that
+any stuck points appear in `openItems` with `kind: 'junior-reader'`.
+
+### Related files
+
+- `.claude/workflows/write-article.js`: `JUNIOR_READER_SCHEMA`, the
+  `junior-reader-check` agent, the `openItems` hand-off, and the `meta` text
+- `.agents/skills/beginner-technical-writing/SKILL.md`: the reader model the
+  check applies
 
 ## Update: open items go to the user through AskUserQuestion (2026-12-12)
 

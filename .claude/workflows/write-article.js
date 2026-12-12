@@ -1,11 +1,11 @@
 export const meta = {
   name: 'write-article',
   description: 'Research, draft, verify, and gate-check a new rhino-inquisitor.com blog post from a topic brief',
-  whenToUse: 'When the user gives a topic/goal for a brand-new post under src/content/posts/** and wants a full first-draft pass: research, drafting, image prompts, prose/fact verification, and quality gates — stopping short of publish. Stops early after Research if the topic looks like a near-duplicate of an existing post. The fact-check runs one read-only Sonnet (high effort) reviewer per chapter, then one agent applies the merged corrections; pass args.depth: "thorough" on higher-stakes posts to add a second, adversarial reviewer per chapter (default "quick" is one reviewer per chapter). When the topic has anything observable on the connected SFCC sandbox, Opus sandbox agents check it hands-on: before drafting (real Business Manager/WebDAV paths, defaults, behaviour), after drafting (they capture the real Business Manager screenshots the draft asks for), and during the fact-check (they verify claims the chapter reviewers flag as checkable on the sandbox). Pass args.sandbox: false to skip all sandbox steps. At the end the workflow returns openItems (TODO comments, holistic seams, unchecked sandbox claims, manual steps) and the main agent must put them to the user with AskUserQuestion before reporting the run as done. The anti-ai-writing pass also runs per chapter (one read-only Sonnet reviewer each), after the fact-check, so text written by the beginner and fact-check passes gets the same sentence-level review.',
+  whenToUse: 'When the user gives a topic/goal for a brand-new post under src/content/posts/** and wants a full first-draft pass: research, drafting, image prompts, prose/fact verification, and quality gates — stopping short of publish. Stops early after Research if the topic looks like a near-duplicate of an existing post. The fact-check runs one read-only Sonnet (high effort) reviewer per chapter, then one agent applies the merged corrections; pass args.depth: "thorough" on higher-stakes posts to add a second, adversarial reviewer per chapter (default "quick" is one reviewer per chapter). When the topic has anything observable on the connected SFCC sandbox, Opus sandbox agents check it hands-on: before drafting (real Business Manager/WebDAV paths, defaults, behaviour), after drafting (they capture the real Business Manager screenshots the draft asks for), and during the fact-check (they verify claims the chapter reviewers flag as checkable on the sandbox). Pass args.sandbox: false to skip all sandbox steps. At the end the workflow returns openItems (TODO comments, holistic seams, unchecked sandbox claims, manual steps) and the main agent must put them to the user with AskUserQuestion before reporting the run as done. The anti-ai-writing pass also runs per chapter (one read-only Sonnet reviewer each), after the fact-check, so text written by the beginner and fact-check passes gets the same sentence-level review. A read-only junior-reader check then reads the final text as a junior developer new to SFCC, on every post, and its stuck points join openItems.',
   phases: [
     { title: 'Research', detail: 'grounded web research + style/skills/duplicate-topic review (Haiku); early-exits on near-duplicate topics; then hands-on sandbox research (Opus) when the topic is observable on the SFCC sandbox' },
     { title: 'Draft', detail: 'write the post (Sonnet), capture real Business Manager screenshots on the sandbox (Opus), generate prompt files for the remaining images (Sonnet)' },
-    { title: 'Verify', detail: 'human-prose-editing, beginner-technical-writing, per-chapter fact-check (1 or 2 reviewers per chapter, by depth) plus sandbox verification of flagged claims (Opus), per-chapter anti-ai-writing review, holistic read (Sonnet)' },
+    { title: 'Verify', detail: 'human-prose-editing, beginner-technical-writing, per-chapter fact-check (1 or 2 reviewers per chapter, by depth) plus sandbox verification of flagged claims (Opus), per-chapter anti-ai-writing review, junior-reader check (read-only), holistic read (Sonnet)' },
     { title: 'Gate', detail: 'run repo quality gates, independently verify word count, and report pass/fail (Sonnet)' },
   ],
 }
@@ -233,6 +233,29 @@ const HOLISTIC_SCHEMA = {
     verdict: { type: 'string', description: 'One or two direct sentences: would this get published as-is?' },
   },
   required: ['coherent', 'verdict'],
+}
+
+const JUNIOR_READER_SCHEMA = {
+  type: 'object',
+  properties: {
+    followable: { type: 'boolean', description: 'False if a junior developer new to SFCC would get stuck somewhere in the post' },
+    stuckPoints: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          chapter: { type: 'string', description: 'The ## heading (or "intro") the spot is in' },
+          quote: { type: 'string', description: 'The exact text where the reader gets stuck, short enough to find' },
+          problem: { type: 'string', enum: ['undefined-term', 'logic-jump', 'missing-why', 'unintroduced-code', 'dense-passage', 'assumed-context'] },
+          readerQuestion: { type: 'string', description: 'The question the junior reader would ask at this point, in their words' },
+          suggestion: { type: 'string', description: 'What the author could add or change; never a new fact the post does not already support' },
+        },
+        required: ['chapter', 'quote', 'problem', 'readerQuestion'],
+      },
+    },
+    verdict: { type: 'string', description: 'One or two direct sentences: can a junior follow this post from start to finish?' },
+  },
+  required: ['followable', 'stuckPoints', 'verdict'],
 }
 
 const GATE_SCHEMA = {
@@ -569,7 +592,7 @@ Return promptFiles (path + forImage for each file written).`,
 )
 
 phase('Verify')
-log(`Running human-prose-editing, beginner-technical-writing, a per-chapter fact-check (${depth} mode), a per-chapter anti-ai-writing review, and a holistic read in that order. Edits to the post never run in parallel; per-chapter reviewers are read-only and one agent applies their fixes.`)
+log(`Running human-prose-editing, beginner-technical-writing, a per-chapter fact-check (${depth} mode), a per-chapter anti-ai-writing review, a read-only junior-reader check, and a holistic read in that order. Edits to the post never run in parallel; per-chapter reviewers are read-only and one agent applies their fixes.`)
 
 const humanProseResult = await agent(
   `Apply the \`human-prose-editing\` skill (\`.agents/skills/human-prose-editing/SKILL.md\`) to the draft at \`${draft.filePath}\`. Read the whole skill first and follow it as written: the additive pass before any cutting, the cohesion mechanics, the voice-preservation rules, and its stop condition. This pass owns paragraphs and above (section openings and endings, topic order, cohesion, voice, moves repeated across sections). Leave word- and clause-level cleanup to the later \`anti-ai-writing\` pass. Do not touch front matter, quotations, code fences, or Mermaid blocks, and never invent a fact, number, or first-person experience the brief and research do not support. Edit the file directly.
@@ -787,6 +810,27 @@ Return changesSummary, applied, rejected, tasteSuggestionsForAuthor, recurringPa
 }
 if (antiAiResult) antiAiResult.chapterVerdicts = proseReviews.map((r) => ({ chapter: r.chapter, verdict: r.chapterVerdict }))
 
+// Junior-reader check: the beginner-technical-writing pass runs early and only
+// on posts classified as teaching posts, and the fact-check and anti-ai passes
+// rewrite sentences after it. This read-only pass reads the FINAL text as a
+// junior developer would, on every post, and hands stuck points to the author
+// through openItems instead of editing (another edit pass would need its own
+// anti-ai review).
+const juniorReader = await agent(
+  `Read \`${draft.filePath}\` start to finish as a junior developer — this is a READ-ONLY pass, do not edit the file. First read the "Reader Model" and "Writing Defaults" sections of \`.agents/skills/beginner-technical-writing/SKILL.md\`: you are that reader. You know basic web development (HTTP, JavaScript, HTML, Git) but you are new to Salesforce B2C Commerce: you do not know its vocabulary, its request flow, Business Manager, cartridges, SFRA, SCAPI/OCAPI, or job/replication concepts unless the post explains them.
+
+${styleGuide.isTeachingPost ? 'This post was classified as a teaching post: hold it to the full skill. Every platform term is defined on first use, every step says why, and every code block is introduced before it appears.' : 'This post was classified as a non-teaching post (opinion, deep dive, or news), so the reader may be expected to know more. Still flag undefined platform terms, logic jumps, and passages a junior could not follow at all; do not flag missing basics a deep dive can fairly assume.'}
+
+Note every spot where you would get stuck: a term used before it is explained, a step that skips from A to C, an instruction with no reason, code that appears without saying where it runs or what it does, a paragraph that packs too many new ideas, or context the post assumes you already have. Quote the exact text, name the problem type, and write the question you would ask the author at that point. A suggestion may only point to what the post already says elsewhere or to what the author should explain; never invent a fact. Ignore wording and style: other passes own that. Do not flag terms a link right there explains, and do not pad the list: if the post is easy to follow, return an empty \`stuckPoints\` array.
+
+Return followable (false if any stuck point would stop a junior from understanding the post's main point), stuckPoints, and verdict.`,
+  { label: 'junior-reader-check', phase: 'Verify', model: 'sonnet', schema: JUNIOR_READER_SCHEMA }
+)
+
+if (!juniorReader.followable) {
+  log(`Junior-reader check found ${(juniorReader.stuckPoints || []).length} spot(s) where a junior developer would get stuck.`)
+}
+
 const holisticReview = await agent(
   `Read \`${draft.filePath}\` start to finish as a fresh reader with no memory of the editing history — this is a READ-ONLY pass, do not edit the file. Judge only the whole: does it read as one coherent voice throughout, or do the sequential edit passes show seams (a paragraph that reads differently from its neighbors, a fix that undid an earlier rhythm choice, a spot where the tone whiplashes)? Read \`src/content/posts/AGENTS.md\` first so you know the target voice, then ask: would Thomas actually publish this as-is?
 
@@ -848,6 +892,9 @@ for (const q of draft.openQuestionsForAuthor || []) openItems.push({ kind: 'auth
 if (!holisticReview.coherent) {
   for (const seam of holisticReview.seams || []) openItems.push({ kind: 'holistic-seam', item: seam })
 }
+for (const p of juniorReader.stuckPoints || []) {
+  openItems.push({ kind: 'junior-reader', item: `[${p.problem}] ${p.chapter}: "${p.quote}" — ${p.readerQuestion}${p.suggestion ? ` (suggestion: ${p.suggestion})` : ''}` })
+}
 if (sandboxVerify) {
   for (const c of sandboxVerify.checks || []) {
     if (c.verdict === 'could_not_check') openItems.push({ kind: 'sandbox-unchecked', item: `${c.quote} (${c.observed})` })
@@ -857,7 +904,7 @@ const pendingPrompts = (imagePrompts.promptFiles || []).length
 if (pendingPrompts) openItems.push({ kind: 'image-prompts', item: `${pendingPrompts} image prompt file(s) in prompts/ still need images generated` })
 
 const mainAgentHandoff = openItems.length
-  ? `MAIN AGENT: before you report this run as finished, put these ${openItems.length} open item(s) to the user with the AskUserQuestion tool, not as prose questions in your reply. Group related items (all TODO comments, all holistic seams, all manual steps) into at most 4 questions per call, call it again if more remain, and for each question offer concrete options such as fixing it now, re-checking it on the sandbox and in the docs, or leaving it for the author, with your recommendation first. Act on the answers in the same turn. Never ask through AskUserQuestion for anything that needs a secret or sandbox detail typed back.`
+  ? `MAIN AGENT: before you report this run as finished, put these ${openItems.length} open item(s) to the user with the AskUserQuestion tool, not as prose questions in your reply. Group related items (all TODO comments, all holistic seams, all junior-reader stuck points, all manual steps) into at most 4 questions per call, call it again if more remain, and for each question offer concrete options such as fixing it now, re-checking it on the sandbox and in the docs, or leaving it for the author, with your recommendation first. Act on the answers in the same turn. Never ask through AskUserQuestion for anything that needs a secret or sandbox detail typed back.`
   : 'MAIN AGENT: no open items; report the result without asking follow-up questions.'
 
 return {
@@ -889,6 +936,7 @@ return {
     antiAiWriting: antiAiResult,
     beginnerTechnicalWriting: beginnerResult,
     factCheck: factCheckResult,
+    juniorReader,
     holisticRead: holisticReview,
   },
   gate: gateResult,
