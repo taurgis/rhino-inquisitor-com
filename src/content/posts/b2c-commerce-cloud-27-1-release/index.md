@@ -26,7 +26,7 @@ takeaways:
 
 The most important line in the 27.1 release notes isn't in the one-line summaries on the list. It sits in a note inside the fraud and payment article, and it says that two constants on `PaymentTransaction` were renamed with no alias, so any `afterPayment` hook that still uses the old names breaks the moment you move to 27.1. Almost everything else in this release is an addition. This one is a removal, and the only other one, the legacy A/B Tests and Campaigns pages, comes with a date.
 
-That's why the dates come first: the rename has to be done before your instance takes the build. The release is part of the Salesforce Winter '27 release, and its B2C window runs from December 8, 2026 to January 21, 2027. As I write this (December 12), 27.1 is in Preview, and the Preview Update lands on December 17. No production instance has it yet.
+Your deadline for that rename is the day your POD takes the build, so the calendar comes first. The release is part of the Salesforce Winter '27 release, and its B2C window runs from December 8, 2026 to January 21, 2027. As I write this (December 12), 27.1 is in Preview, and the Preview Update lands on December 17. No production instance has it yet.
 
 If you want the previous instalments first, [26.9](/b2c-commerce-cloud-26-9-release/) covers the SLAS enforcement deadlines and [26.8](/b2c-commerce-cloud-26-8-release/) the Managed Runtime ones.
 
@@ -45,7 +45,7 @@ One practical note: starting with 26.3, the B2C release notes live inside the ma
 
 ## The Fraud Constant Rename
 
-**Rename `POST_AUTH_FRAUD_DECISION_GUARANTEED` to `POST_AUTH_FRAUD_DECISION_APPROVED`, and `POST_AUTH_FRAUD_DECISION_NOT_GUARANTEED` to `POST_AUTH_FRAUD_DECISION_DECLINED`, before you move to 27.1.**
+**Have the rename from `POST_AUTH_FRAUD_DECISION_GUARANTEED` to `POST_AUTH_FRAUD_DECISION_APPROVED`, and from `POST_AUTH_FRAUD_DECISION_NOT_GUARANTEED` to `POST_AUTH_FRAUD_DECISION_DECLINED`, ready for the day you move to 27.1.**
 
 The old constants were removed without an alias. The release note is explicit that an `afterPayment` hook breaks unless the fraud app is updated first. If you don't run a fraud app, or your integration never references those constants, this doesn't touch you.
 
@@ -59,7 +59,7 @@ flowchart TD
     Q1 -- No --> A1["No action for the rename"]
     Q1 -- Yes --> Q2{"Does any code reference\nPOST_AUTH_FRAUD_DECISION_GUARANTEED\nor _NOT_GUARANTEED?"}
     Q2 -- No --> A2["Safe, but test afterPayment on Preview"]
-    Q2 -- Yes --> A3["Rename to _APPROVED / _DECLINED\nbefore your POD gets 27.1"]
+    Q2 -- Yes --> A3["Prepare the rename to _APPROVED / _DECLINED\nand ship it when your POD gets 27.1"]
 ```
 
 The same section of the release notes brings some good news:
@@ -89,19 +89,19 @@ Most of that path matches the notes on a 27.1 sandbox (build 27.1.0.166). Mercha
 
 {{< img-caption src="visual-merchandising-rule-attributes-auto-saved.png" alt="A screenshot of the Visual Merchandising Preferences view on the empty Rule Attributes tab with an Add Attribute link." caption="The auto-save notice sits beside the Preferences title, and Add Attribute is the only action on the tab." link="visual-merchandising-rule-attributes-auto-saved.png" >}}
 
-Pay attention to the banner on that view: "All changes are auto-saved". There is no Apply button on that tab (the docs say to save your changes, but the banner says otherwise), so adding an attribute is a configuration write the moment you do it.
+Watch out for the banner on that view: "All changes are auto-saved". The docs tell you to save your changes, but the tab has no Apply button, so adding an attribute changes the configuration the moment you click it.
 
 Under Merchant Tools > Search > Search Indexes, the **Availability Index** sits in a separate "Shared Index Type" table with a **Rebuild** button. On a sandbox, scheduled index jobs don't run, so you trigger the rebuild yourself.
 
-The first step is where the sandbox disagrees with the notes. Neither feature switch appears under Administration > Global Preferences > Feature Switches. The only "boost" there is the older **Enable Synonym Original Term Boost**. Oddly, the rest of the path is there without them. **Add Attribute** opens a Select Attributes picker that lists ATS, Availability, Orderable, SKU Coverage, and Time to Out of Stock under the object type `ProductAvailability`, and the **New Rule** editor on All Rules has a Boost action, a value field limited to 1 to 100, and an **Apply Rule** button. I didn't add an attribute or save a rule, so I can't tell you whether ranking actually changes without the switches. Help says the related **Enable Active Data for Boost and Bury** switch is rolled out to realms in phases and to contact Salesforce when it isn't visible, so the switches may be support-enabled. If you plan to test this in the Preview window, ask support about them early.
+The first step is where the sandbox disagrees with the notes. Neither feature switch appears under Administration > Global Preferences > Feature Switches; the only "boost" there is the older **Enable Synonym Original Term Boost**. And yet the rest of the path works without them. **Add Attribute** opens a Select Attributes picker that lists ATS, Availability, Orderable, SKU Coverage, and Time to Out of Stock under the object type `ProductAvailability`, and the **New Rule** editor on All Rules has a Boost action, a value field limited to 1 to 100, and an **Apply Rule** button. I didn't add an attribute or save a rule, so I can't tell you whether ranking actually changes without the switches. Help says the related **Enable Active Data for Boost and Bury** switch is rolled out to realms in phases and to contact Salesforce when it isn't visible, so the switches may be support-enabled. If you plan to test this in the Preview window, ask support about them early.
 
 ## Code Replication Without Clicking
 
 The new **ExecuteCodeReplication** job step takes a `ReplicationConfiguration` JSON parameter. It supports four operations: `transfer`, `activation`, `transfer_and_activation`, and `undo`. For transfers you either pick the active code version or name one in `code_version`, and you leave it out for `activation` and `undo`. The target is a production or development instance. You run it on a staging instance, and invalid JSON fails the step with an error in the job log.
 
-If your release process currently has someone opening Administration > Replication > Code Replication on release night, this is the part that gets scripted. It isn't the first route: the `ExecutePreconfiguredCodeReplicationProcess` and `UndoPreconfiguredCodeReplicationProcess` job steps already run a process you created in Business Manager beforehand, with its activation set to Job Step. What 27.1 adds is skipping that pre-created process and describing the whole run in JSON. A person clicking through a wizard on release night works fine until the one night it doesn't.
+If your release process currently has someone opening Administration > Replication > Code Replication on release night, this is the part that gets scripted. It isn't the first route: the `ExecutePreconfiguredCodeReplicationProcess` and `UndoPreconfiguredCodeReplicationProcess` job steps already run a process you created in Business Manager beforehand, with its activation set to Job Step. What 27.1 adds is skipping that pre-created process and describing the whole run in JSON.
 
-On the sandbox, that page is titled **Code Replication Processes**, and its Activation filter offers All, Manual, Automatic, and Job Step. Job Step isn't new: the older **ExecutePreconfiguredCodeReplicationProcess** step runs a process you set up in that wizard with Job Step activation, and it's still in the job step picker next to **UndoPreconfiguredCodeReplicationProcess**. **ExecuteCodeReplication** shows up there too, organisation scope only, with one required `ReplicationConfiguration` parameter of type JSON and status codes such as `NO_STAGING_INSTANCE` and `ERROR_REPLICATION_IN_PROGRESS`. The release note says the new step needs no process created in Business Manager, so I can't tell you whether its runs appear in that list. A sandbox has no valid target system, so the create function is disabled and I couldn't run the job step. The `ReplicationConfiguration` schema beyond what the release note describes needs checking against the developer docs before you build on it.
+On the sandbox, that page is titled **Code Replication Processes**, and its Activation filter offers All, Manual, Automatic, and Job Step. In the job step picker, **ExecuteCodeReplication** sits next to the two older steps, organisation scope only, with one required `ReplicationConfiguration` parameter of type JSON and status codes such as `NO_STAGING_INSTANCE` and `ERROR_REPLICATION_IN_PROGRESS`. The release note says the new step needs no process created in Business Manager, so I can't tell you whether its runs appear in that list. A sandbox has no valid target system, so the create function is disabled and I couldn't run the job step. The `ReplicationConfiguration` schema beyond what the release note describes needs checking against the developer docs before you build on it.
 
 Related and smaller: importing a custom job in Replace mode now keeps the existing job history when the job ID already exists. Only Delete mode removes it. Successful runs are still purged after 5 days and failed runs after 25.
 
@@ -121,7 +121,7 @@ The Operations menu still lists Jobs and Job History alongside "Jobs (Deprecated
 
 ## Retirements and Missing Pieces
 
-**The legacy A/B Tests and Campaigns pages in Business Manager retire on March 1, 2027.** Existing data is available on the redesigned pages afterwards, and you can't switch back to the legacy version of either page. I couldn't find an in-product banner for this. Help says the redesigned pages have been the default since 26.7 and documents two feature switches for falling back to the legacy screens, **Enable New A/B Tests Screen** and **Enable New Campaigns Screen**. On the sandbox, Campaigns opens a redesigned single-page list, but A/B Tests still opens the classic "A/B Testing Dashboard", which looks like the legacy screen. Feature Switches shows neither of those switches on this sandbox, and neither page has a toggle between views. <!-- TODO verify: sandbox Feature Switches page lists no A/B Tests or Campaigns screen switch, but Help (b2c_revert_new_ab_test_pages, b2c_revert_campaign_ui) documents them --> Confirm which screen your users are on before you plan a training session around the retirement.
+**The legacy A/B Tests and Campaigns pages in Business Manager retire on March 1, 2027.** Existing data is available on the redesigned pages afterwards, and you can't switch back to the legacy version of either page. I couldn't find an in-product banner for this. Help says the redesigned pages have been the default since 26.7 and documents two feature switches for falling back to the legacy screens, **Enable New A/B Tests Screen** and **Enable New Campaigns Screen**. My 27.1 sandbox doesn't match that. Feature Switches lists neither switch (I checked twice), neither page has a toggle between views, and while Campaigns opens a redesigned single-page list, A/B Tests still opens the classic "A/B Testing Dashboard". Confirm which screen your users are on before you plan a training session around the retirement.
 
 Two more 27.1 items I couldn't see on the sandbox:
 
@@ -134,7 +134,7 @@ One claim you may see elsewhere: that 27.1 ships a Storefront Next React storefr
 
 Three tickets, in this order:
 
-1. **Grep for the old fraud constants this week.** Search for `GUARANTEED` as well, which also catches `NOT_GUARANTEED` and any decision someone hard-coded as a string. If anything matches, the fix has to be ready before your POD takes 27.1. On the published schedule that is January 5 at the earliest (Australia) and January 21 for AMER, though Salesforce says deployment typically lands within one to two weeks of those dates. Check that the new constant names exist on the build production is still running before you deploy the rename early. <!-- TODO verify: could not check whether _APPROVED/_DECLINED exist on 26.x -->
+1. **Grep for the old fraud constants this week.** Search for `GUARANTEED` as well, which also catches `NOT_GUARANTEED` and any decision someone hard-coded as a string. If anything matches, the fix has to be ready before your POD takes 27.1. On the published schedule that is January 5 at the earliest (Australia) and January 21 for AMER, though Salesforce says deployment typically lands within one to two weeks of those dates. Don't deploy the rename early, though. The constants table in the Fraud Commerce Apps guide, still written for the current production build, lists only the `_GUARANTEED` names, so the new names most likely don't exist there yet, and a renamed hook would throw on 26.x exactly the way the old names throw on 27.1. Either ship the change right after your POD takes 27.1, or test the lookup on both builds before relying on it.
 2. **Test `afterPayment` and your fraud hooks on a Preview sandbox,** and recheck any service timeout you set to fit inside the old 1 second budget. On my sandbox, **Enable Salesforce Commerce API Hook Execution** is on the Feature Switches page (and off), but there's no fraud orchestration switch, so that part may need a ticket of its own.
 3. **Put March 1, 2027 on the calendar** for the A/B Tests and Campaigns retirement. Salesforce says no configuration is necessary, so this is a heads-up for whoever runs those pages rather than a build task.
 
