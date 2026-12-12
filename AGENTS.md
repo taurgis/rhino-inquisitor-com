@@ -43,7 +43,7 @@ This file is the root agent guide for the repository. It complements agent files
 
 ## Claude Code Workflows
 
-- `.claude/workflows/write-article.js` — end-to-end first-draft pass for a new post: research, style/duplicate-topic review, drafting, image-prompt generation, prose/fact verification, and quality gates. On SFCC topics, Opus agents also check facts on the connected sandbox, capture redacted Business Manager screenshots, and verify flagged claims (`args.sandbox: false` turns this off). Stops short of `draft: false` and any git action. Details: `docs/development/write-article-workflow.md`.
+- `.claude/workflows/write-article.js` — end-to-end first-draft pass for a new post: research, style/duplicate-topic review, drafting, image-prompt generation, prose/fact verification, and quality gates. On SFCC topics, Opus agents also check facts on the connected sandbox, capture redacted Business Manager screenshots, and verify flagged claims (`args.sandbox: false` turns this off). Open items (TODO comments, seams, unchecked claims) come back as `openItems`, which the main agent asks the user about with AskUserQuestion. Stops short of `draft: false` and any git action. Details: `docs/development/write-article-workflow.md`.
 
 ## Agent skills
 

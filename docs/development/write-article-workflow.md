@@ -46,6 +46,41 @@ This exists because authoring a post already means chaining research, `human-pro
 - `.github/instructions/post-writing-skills.instructions.md` — the skill ordering/routing it follows
 - `.github/instructions/content-quality.instructions.md`, `.github/instructions/seo-compliance.instructions.md`, `.github/instructions/hugo-coding-standards.instructions.md` — the gates it checks against
 
+## Update: open items go to the user through AskUserQuestion (2026-12-12)
+
+**What changed.** The workflow now ends with a hand-off. Before it returns, the
+script collects every open item into `openItems`: gate failures, remaining
+`TODO verify` / `TODO author` comments and manual steps from the gate,
+`openQuestionsForAuthor` from the draft, holistic-read seams (when the read
+isn't coherent), sandbox claims marked `could_not_check`, and image prompt
+files still waiting for images. It also returns `mainAgentHandoff`, an
+instruction telling the main agent to put those items to the user with the
+`AskUserQuestion` tool (at most four grouped questions per call, concrete
+options with a recommendation first) and to act on the answers in the same
+turn. The workflow's `whenToUse` text says the same, so the main agent sees it
+before launching. "Flip `draft: false`" is left out on purpose: publishing
+stays the author's own call.
+
+**Why.** Subagents inside a workflow can't ask the user anything. Before this,
+open items were buried in the returned JSON, and the main agent tended to list
+them as prose questions at the end of a long report, where they were easy to
+miss.
+
+**Old vs new.** Old: the run returned `openQuestionsForAuthor`,
+`gate.remainingManualSteps` and `verification.holisticRead` separately, and
+the main agent decided what to ask. New: the same data is still returned, plus
+a single `openItems` list and the hand-off instruction; the main agent asks
+through `AskUserQuestion` before reporting the run as finished.
+
+**Impact and verification.** Only the end of `.claude/workflows/write-article.js`
+and its `meta.whenToUse` changed; no agent prompts or phases changed. Verified
+by parsing the script and running it against mocked agents (sandbox on, sandbox
+research unused, and `sandbox: false`). On the next real run, check that the
+main agent's first action after the workflow returns is an `AskUserQuestion`
+call covering the listed items.
+
+**Related files.** `.claude/workflows/write-article.js`.
+
 ## Update: hands-on sandbox research, screenshots, and verification (2026-12-12)
 
 ### Change summary

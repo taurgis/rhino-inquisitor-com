@@ -1,7 +1,7 @@
 export const meta = {
   name: 'write-article',
   description: 'Research, draft, verify, and gate-check a new rhino-inquisitor.com blog post from a topic brief',
-  whenToUse: 'When the user gives a topic/goal for a brand-new post under src/content/posts/** and wants a full first-draft pass: research, drafting, image prompts, prose/fact verification, and quality gates — stopping short of publish. Stops early after Research if the topic looks like a near-duplicate of an existing post. The fact-check runs one read-only Sonnet (high effort) reviewer per chapter, then one agent applies the merged corrections; pass args.depth: "thorough" on higher-stakes posts to add a second, adversarial reviewer per chapter (default "quick" is one reviewer per chapter). When the topic has anything observable on the connected SFCC sandbox, Opus sandbox agents check it hands-on: before drafting (real Business Manager/WebDAV paths, defaults, behaviour), after drafting (they capture the real Business Manager screenshots the draft asks for), and during the fact-check (they verify claims the chapter reviewers flag as checkable on the sandbox). Pass args.sandbox: false to skip all sandbox steps. The anti-ai-writing pass also runs per chapter (one read-only Sonnet reviewer each), after the fact-check, so text written by the beginner and fact-check passes gets the same sentence-level review.',
+  whenToUse: 'When the user gives a topic/goal for a brand-new post under src/content/posts/** and wants a full first-draft pass: research, drafting, image prompts, prose/fact verification, and quality gates — stopping short of publish. Stops early after Research if the topic looks like a near-duplicate of an existing post. The fact-check runs one read-only Sonnet (high effort) reviewer per chapter, then one agent applies the merged corrections; pass args.depth: "thorough" on higher-stakes posts to add a second, adversarial reviewer per chapter (default "quick" is one reviewer per chapter). When the topic has anything observable on the connected SFCC sandbox, Opus sandbox agents check it hands-on: before drafting (real Business Manager/WebDAV paths, defaults, behaviour), after drafting (they capture the real Business Manager screenshots the draft asks for), and during the fact-check (they verify claims the chapter reviewers flag as checkable on the sandbox). Pass args.sandbox: false to skip all sandbox steps. At the end the workflow returns openItems (TODO comments, holistic seams, unchecked sandbox claims, manual steps) and the main agent must put them to the user with AskUserQuestion before reporting the run as done. The anti-ai-writing pass also runs per chapter (one read-only Sonnet reviewer each), after the fact-check, so text written by the beginner and fact-check passes gets the same sentence-level review.',
   phases: [
     { title: 'Research', detail: 'grounded web research + style/skills/duplicate-topic review (Haiku); early-exits on near-duplicate topics; then hands-on sandbox research (Opus) when the topic is observable on the SFCC sandbox' },
     { title: 'Draft', detail: 'write the post (Sonnet), capture real Business Manager screenshots on the sandbox (Opus), generate prompt files for the remaining images (Sonnet)' },
@@ -834,7 +834,35 @@ Return commandsRun, passed (true only if every command exited clean after any re
   { label: 'gate-checks', phase: 'Gate', model: 'sonnet', schema: GATE_SCHEMA }
 )
 
+// Hand-off: subagents cannot ask the user anything, so collect every open item
+// here and tell the main agent to put them to the user with AskUserQuestion.
+const openItems = []
+if (!gateResult.passed) {
+  for (const f of gateResult.failures || []) openItems.push({ kind: 'gate-failure', item: f })
+}
+for (const step of gateResult.remainingManualSteps || []) {
+  if (/flip draft|draft:\s*false/i.test(step)) continue // the publish decision is the author's, not an open question
+  openItems.push({ kind: /TODO/.test(step) ? 'todo-comment' : 'manual-step', item: step })
+}
+for (const q of draft.openQuestionsForAuthor || []) openItems.push({ kind: 'author-question', item: q })
+if (!holisticReview.coherent) {
+  for (const seam of holisticReview.seams || []) openItems.push({ kind: 'holistic-seam', item: seam })
+}
+if (sandboxVerify) {
+  for (const c of sandboxVerify.checks || []) {
+    if (c.verdict === 'could_not_check') openItems.push({ kind: 'sandbox-unchecked', item: `${c.quote} (${c.observed})` })
+  }
+}
+const pendingPrompts = (imagePrompts.promptFiles || []).length
+if (pendingPrompts) openItems.push({ kind: 'image-prompts', item: `${pendingPrompts} image prompt file(s) in prompts/ still need images generated` })
+
+const mainAgentHandoff = openItems.length
+  ? `MAIN AGENT: before you report this run as finished, put these ${openItems.length} open item(s) to the user with the AskUserQuestion tool, not as prose questions in your reply. Group related items (all TODO comments, all holistic seams, all manual steps) into at most 4 questions per call, call it again if more remain, and for each question offer concrete options such as fixing it now, re-checking it on the sandbox and in the docs, or leaving it for the author, with your recommendation first. Act on the answers in the same turn. Never ask through AskUserQuestion for anything that needs a secret or sandbox detail typed back.`
+  : 'MAIN AGENT: no open items; report the result without asking follow-up questions.'
+
 return {
+  mainAgentHandoff,
+  openItems,
   title: draft.title,
   filePath: draft.filePath,
   url: draft.url,
