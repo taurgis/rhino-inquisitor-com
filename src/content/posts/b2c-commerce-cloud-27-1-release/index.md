@@ -5,7 +5,7 @@ description: >-
 date: "2026-12-12T08:00:00.000Z"
 lastmod: "2026-12-12T08:00:00.000Z"
 url: /b2c-commerce-cloud-27-1-release/
-draft: true
+draft: false
 heroImage: b2c-commerce-cloud-27-1-release-hero.jpg
 heroImageAlt: >-
   A rhino developer holding a renamed fraud-decision label beside a stockroom shelf and a calendar with four rollout dates
