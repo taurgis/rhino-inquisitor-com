@@ -1297,8 +1297,16 @@ four more places.
 | Push touching only inert paths | `scope` job runs (~20 s) and skips the rest | No run at all (`on.push.paths-ignore`) |
 | Diff base for scope | `github.event.before` (this push's parent) | Head of the last **successful** run of this workflow on `main`; falls back to `github.event.before` |
 | Content-only push | Regenerates critical CSS (an extra production build + penthouse, ~3 min) | Skips it: no template or stylesheet changed, so the committed files are what it would produce |
-| Superseded runs | Ran to completion | A newer push cancels the older run's `build_site` and gate legs (job-level `concurrency`, `cancel-in-progress: true`); `deploy` keeps its non-cancelling `pages` group |
+| Superseded runs | Ran to completion | The first step of every new run cancels all older queued or running runs on the branch whose `deploy` job hasn't started (REST `POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel`, which needs `actions: write`). Job-level `concurrency` on `build_site` and the gate legs is kept as a backstop. A run that is already deploying is left to finish; `deploy` keeps its non-cancelling `pages` group |
 | Checkout | `fetch-depth: 0` in every job | `scope`: full history, `filter: blob:none` (commits and trees, blobs on demand). `build_site` and gate legs: shallow, since nothing in them reads history |
+
+Why cancelling is safe: the new run diffs from the last successful run, so its
+scope always covers the changes of every run it cancels. A cancelled run is not
+"successful", so it never becomes a diff base. The cancel step runs before the
+scope step on every push, including pushes whose own scope turns out to be
+`docs` (then the cancelled runs had only docs-scope changes too). The cancel
+endpoint is documented at
+<https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run>.
 
 Why the diff base moved: with cancellation, a content-only push could
 cancel an earlier run that changed templates and then deploy those templates
@@ -1339,6 +1347,9 @@ listed there but judged significant by the script would silently skip deploys.
   job-level `concurrency` may use the `matrix` context
   (<https://docs.github.com/en/actions/reference/workflows-and-actions/contexts>),
   and `actions/checkout` supports `filter` (<https://github.com/actions/checkout>).
+- To verify cancellation: push twice in quick succession; the second run's
+  `scope` summary lists `Cancelled superseded run <id>` and the first run
+  shows as cancelled.
 - To verify on `main`: push a commit that only edits a draft post; the run's
   `scope` summary reads "No site input changed" and `build_site`, the gates, and
   `deploy` are skipped. Push a docs-only commit: no run appears.

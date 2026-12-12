@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read   # look up the last successful run of this workflow
+      actions: write  # read the last successful run; cancel superseded runs
     outputs:
       deploy_needed: ${{ steps.gate_scope.outputs.deploy_needed }}
       gate_matrix: ${{ steps.gate_scope.outputs.gate_matrix }}
@@ -69,6 +69,43 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+
+      # A newer run supersedes every older queued or running one on the same
+      # branch: its scope is diffed from the last SUCCESSFUL run, so it always
+      # covers the older runs' changes too. Cancel them straight away instead
+      # of letting them build, gate, and deploy a commit that is already
+      # outdated. A run whose deploy job has started is left alone, so a Pages
+      # deploy is never cut off mid-way (the deploy job's own `pages`
+      # concurrency group stays non-cancelling).
+      - name: Cancel superseded runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          workflow_file="$(basename "${WORKFLOW_REF%%@*}")"
+          for status in queued in_progress waiting pending requested; do
+            gh api "repos/$REPO/actions/workflows/$workflow_file/runs?branch=$BRANCH&status=$status&per_page=100" \
+              --jq ".workflow_runs[] | select(.id < $RUN_ID) | .id"
+          done | sort -u | while read -r old_run; do
+            [ -n "$old_run" ] || continue
+            deploying="$(gh api "repos/$REPO/actions/runs/$old_run/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "deploy" and (.status == "in_progress" or .status == "completed"))] | length')"
+            if [ "$deploying" != "0" ]; then
+              echo "Run $old_run is already deploying; leaving it to finish."
+              continue
+            fi
+            if gh api -X POST "repos/$REPO/actions/runs/$old_run/cancel" >/dev/null 2>&1; then
+              echo "Cancelled superseded run $old_run."
+              echo "- Cancelled superseded run $old_run" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Run $old_run could not be cancelled (probably finished already)."
+            fi
+          done
 
       - name: Determine deploy and gate scope from changed files
         id: gate_scope
