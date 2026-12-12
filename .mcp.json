@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "b2c-dx-mcp": {
+      "command": "${HOME}/.local/bin/b2c-dx-mcp-launch",
+      "args": []
+    }
+  }
+}
