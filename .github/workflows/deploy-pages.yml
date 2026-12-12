@@ -4,10 +4,42 @@ on:
   push:
     branches:
       - main
+    # A push that touches ONLY these paths starts no run at all. Every entry
+    # must also be inert in scripts/ci/deploy-scope.js (INERT_PATTERNS); this
+    # list may be a subset, never more. Draft-only pushes can't be expressed
+    # as globs, so the scope job below catches those.
+    paths-ignore:
+      - 'docs/**'
+      - 'monitoring/**'
+      - '.bonsai/**'
+      - '.claude/**'
+      - '.agents/**'
+      - '.cursor/**'
+      - '.serena/**'
+      - '.githooks/**'
+      - '.github/instructions/**'
+      - '.github/agents/**'
+      - '.github/skills/**'
+      - 'README.md'
+      - 'LICENSE'
+      - 'SECURITY.md'
+      - 'AGENTS.md'
+      - 'CLDAUDE.md'
+      - 'skills-lock.json'
+      - '.gitignore'
+      - '.claudeignore'
+      - '.mcp.json'
+      - '.bonsai.json'
+      - '.markdownlint-cli2.jsonc'
+      - 'scripts/gates/spelling-allow.txt'
+      - 'scripts/gates/external-link-domains.js'
+      - 'scripts/**/*.test.js'
+      - 'src/content/**/prompts/*.prompt.md'
   workflow_dispatch:
 
 permissions:
   contents: read
+
 
 env:
   HUGO_VERSION: 0.163.3
@@ -19,72 +51,76 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # look up the last successful run of this workflow
     outputs:
       deploy_needed: ${{ steps.gate_scope.outputs.deploy_needed }}
       gate_matrix: ${{ steps.gate_scope.outputs.gate_matrix }}
       scope: ${{ steps.gate_scope.outputs.scope }}
 
     steps:
+      # Full history is needed to diff against github.event.before, but not
+      # file contents: blob:none fetches commits and trees only, and git
+      # fetches the few blobs the classifier reads (front matter of touched
+      # page bundles) on demand.
       - name: Check out repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Determine deploy and gate scope from changed files
         id: gate_scope
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
           set -euo pipefail
 
-          # Classify the push into one of three scopes:
-          #
-          #   docs    — every changed file is repo meta/documentation that has
-          #             no effect on the built site (README, LICENSE, docs/,
-          #             monitoring/, agent instructions, ...). Skip the build,
-          #             all gates, and the Pages deploy: the published output
-          #             would be byte-identical.
-          #   content — every changed file is docs-inert or lives under
-          #             src/content/. Build + deploy, but skip perf (bundle
-          #             unchanged, most expensive) and security (headers/
-          #             redirect/host config unchanged).
-          #   full    — anything else (templates, config, scripts, workflows,
-          #             static assets, url-data, dependencies). Full gate
-          #             suite + deploy. Anything we cannot diff confidently
-          #             (workflow_dispatch, first push, force-push, missing
-          #             parent, empty diff) also falls back here.
-          docs_re='^(docs|monitoring|\.claude|\.github/instructions|\.github/agents|\.github/skills)/|^(README\.md|LICENSE|SECURITY\.md|AGENTS\.md|skills-lock\.json|\.gitignore)$'
-          content_re='^src/content/'
-
-          scope=full
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            before="${{ github.event.before }}"
-            if [[ -n "$before" \
-              && "$before" != "0000000000000000000000000000000000000000" ]] \
-              && git cat-file -e "${before}^{commit}" 2>/dev/null; then
-              git diff --name-only "$before" "${{ github.sha }}" > changed-files.txt
-              if [[ -s changed-files.txt ]]; then
-                if ! grep -Eqv -e "$docs_re" changed-files.txt; then
-                  scope=docs
-                elif ! grep -Eqv -e "$docs_re" -e "$content_re" changed-files.txt; then
-                  scope=content
-                fi
-              fi
-            fi
+          # Diff from the head of the last SUCCESSFUL run of this workflow on
+          # main, not just this push's parent. Then a run that was cancelled
+          # by a newer push, or failed its gates, never lets its changes slip
+          # through under a narrower scope: the next run re-judges them all.
+          # Docs-scope runs count as successful: everything up to them is live.
+          workflow_file="$(sed -E 's#^[^/]+/[^/]+/(.+)@.*$#\1#' <<<"$WORKFLOW_REF")"
+          base="$(gh api "repos/$REPO/actions/workflows/$(basename "$workflow_file")/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)"
+          if [[ -n "$base" ]] && git merge-base --is-ancestor "$base" "$AFTER_SHA" 2>/dev/null; then
+            echo "Diff base: last successful run at $base"
+          else
+            echo "Diff base: push parent $BEFORE_SHA (no usable last successful run)"
+            base="$BEFORE_SHA"
           fi
 
-          deploy_needed=true
+          # scripts/ci/deploy-scope.js classifies the push (see its header):
+          #   docs    — nothing the site is built from changed (repo meta,
+          #             agent tooling, gate allowlists, prompt files, and
+          #             page bundles that are draft: true before and after).
+          #             No build, no gates, no deploy.
+          #   content — only published content changed. Build + url/seo/a11y.
+          #   full    — anything else. Full gate suite.
+          # workflow_dispatch and anything it cannot diff fall back to full.
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            result="$(node scripts/ci/deploy-scope.js "$base" "$AFTER_SHA")"
+          else
+            result='{"scope":"full","deployNeeded":true,"counts":{},"reasons":["manual run"]}'
+          fi
+          echo "$result"
+          scope="$(jq -r .scope <<<"$result")"
+          deploy_needed="$(jq -r .deployNeeded <<<"$result")"
+
           case "$scope" in
-            docs)
-              deploy_needed=false
-              # Never consumed — build_site (and therefore gates/deploy) is
-              # skipped when deploy_needed=false. Kept non-empty so the gates
-              # matrix stays valid if the job condition is ever removed.
-              gate_matrix='[{"group":"url"},{"group":"seo"},{"group":"security"},{"group":"a11y","browser":true},{"group":"perf","browser":true}]'
-              ;;
             content)
               gate_matrix='[{"group":"url"},{"group":"seo"},{"group":"a11y","browser":true}]'
               ;;
             *)
+              # docs never reaches the gates (build_site is skipped), but the
+              # matrix must stay valid JSON if that condition is ever removed.
               gate_matrix='[{"group":"url"},{"group":"seo"},{"group":"security"},{"group":"a11y","browser":true},{"group":"perf","browser":true}]'
               ;;
           esac
@@ -96,29 +132,39 @@ jobs:
           {
             case "$scope" in
               docs)
-                echo "Docs-only push detected: no site output changes — skipping build, gates, and Pages deploy."
+                echo "No site input changed (docs, tooling, or draft-only push): skipping build, gates, and Pages deploy."
                 ;;
               content)
-                echo "Content-only push detected: running url, seo, a11y gates (skipping perf, security)."
+                echo "Content-only push: running url, seo, a11y gates (skipping perf, security, and critical-CSS regeneration)."
                 ;;
               *)
                 echo "Route-sensitive push: running the full gate suite (url, seo, security, a11y, perf)."
                 ;;
             esac
+            echo
+            echo "Changed files by class: \`$(jq -c .counts <<<"$result")\`"
+            jq -r '.reasons[] | "- " + .' <<<"$result"
           } >> "$GITHUB_STEP_SUMMARY"
 
   build_site:
     needs: scope
     if: needs.scope.outputs.deploy_needed == 'true'
     runs-on: ubuntu-latest
+    # A newer push supersedes an older run still building: cancel the old
+    # build (its gates and deploy then skip) instead of finishing a build that
+    # will be replaced. Build and gate jobs only — deploy keeps its own
+    # non-cancelling `pages` group, per ci-workflow-standards.
+    concurrency:
+      group: build-site-${{ github.ref }}
+      cancel-in-progress: true
     outputs:
       pages_host_ready: ${{ steps.pages_host.outputs.ready }}
 
     steps:
+      # Shallow: the build and its gates read the working tree and the git
+      # index only, never history.
       - name: Check out repository
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
 
       - name: Set up Node environment
         uses: ./.github/actions/setup-node-env
@@ -317,7 +363,11 @@ jobs:
           });
           EOF
 
+      # A content-only push changes no template or stylesheet, so the
+      # committed critical CSS is exactly what this step would regenerate.
+      # Skipping it saves an extra production build plus penthouse (~3 min).
       - name: Regenerate critical CSS from built site
+        if: needs.scope.outputs.scope != 'content'
         shell: bash
         run: |
           set -euo pipefail
@@ -376,6 +426,9 @@ jobs:
     # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.58.2 cannot install Chromium on.
     runs-on: ubuntu-24.04
     name: gate (${{ matrix.group }})
+    concurrency:
+      group: gate-${{ matrix.group }}-${{ github.ref }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -384,8 +437,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
 
       - name: Set up Node environment
         uses: ./.github/actions/setup-node-env

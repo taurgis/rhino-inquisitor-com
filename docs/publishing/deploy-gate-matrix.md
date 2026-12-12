@@ -1273,3 +1273,78 @@ step and that `deploy` runs.
 ### Related files
 
 - `.github/workflows/deploy-pages.yml` — `gates.runs-on`
+
+## Update: draft-only pushes skip the deploy, and fewer wasted runs (2026-12-12)
+
+### Change summary
+
+Pushing a `draft: true` article to `main` ran the whole content pipeline
+(build, url/seo/a11y gates, deploy) even though Hugo builds with
+`buildDrafts = false`, so the deployed site was byte-identical. Tooling files
+outside the old docs list (`.bonsai/` research cache, `.agents/`, `.cursor/`,
+`.mcp.json`, ...) were classified `full` and ran every gate, including perf: the
+`.mcp.json` commit `cadc1e8` took 10 minutes to deploy nothing. Scope
+classification now lives in a tested script, and the workflow avoids work in
+four more places.
+
+### Old vs new behavior
+
+| | Before | After |
+| :- | :- | :- |
+| Draft-only push (new or edited `draft: true` bundle, its images, its `prompts/`) | `content`: build + 3 gates + deploy | `docs`: no build, no gates, no deploy |
+| Publishing a draft (`draft: true` → `false`) or unpublishing / deleting a live post | `content` | `content` (unchanged) |
+| `.bonsai/`, `.agents/`, `.cursor/`, `.serena/`, `.githooks/`, `.mcp.json`, `.bonsai.json`, `.claudeignore`, `.markdownlint-cli2.jsonc`, `CLDAUDE.md`, `scripts/gates/spelling-allow.txt`, `scripts/gates/external-link-domains.js`, `scripts/**/*.test.js`, `src/content/**/prompts/*.prompt.md` | `full` (or `content`) | inert: ignored by the classifier |
+| Push touching only inert paths | `scope` job runs (~20 s) and skips the rest | No run at all (`on.push.paths-ignore`) |
+| Diff base for scope | `github.event.before` (this push's parent) | Head of the last **successful** run of this workflow on `main`; falls back to `github.event.before` |
+| Content-only push | Regenerates critical CSS (an extra production build + penthouse, ~3 min) | Skips it: no template or stylesheet changed, so the committed files are what it would produce |
+| Superseded runs | Ran to completion | A newer push cancels the older run's `build_site` and gate legs (job-level `concurrency`, `cancel-in-progress: true`); `deploy` keeps its non-cancelling `pages` group |
+| Checkout | `fetch-depth: 0` in every job | `scope`: full history, `filter: blob:none` (commits and trees, blobs on demand). `build_site` and gate legs: shallow, since nothing in them reads history |
+
+Why the diff base moved: with cancellation, a content-only push could
+cancel an earlier run that changed templates and then deploy those templates
+after only the content gates. Diffing from the last successful run means every
+run re-judges everything since the last state that passed its gates. That also
+covers a run that failed its gates, which the old `event.before` diff let the
+next push skip. Docs-scope runs count as successful, which is correct: nothing
+deployable changed up to them.
+
+How draft detection works (`scripts/ci/deploy-scope.js`): for each changed file
+under `src/content/`, find its page (the file itself if Markdown, otherwise the
+nearest leaf bundle's `index.md`) and read its front matter at both the base and
+the pushed commit. A missing side counts as unbuilt. If the page is `draft: true`
+(or absent) on both sides, the file is inert. `_index.md` section pages and files
+outside any identifiable bundle always count as content. Anything the script
+cannot diff (manual run, missing base commit, empty diff) falls back to `full`.
+
+`paths-ignore` must stay a subset of the script's `INERT_PATTERNS`; a path
+listed there but judged significant by the script would silently skip deploys.
+
+### Impact and verification
+
+- Impacted: `.github/workflows/deploy-pages.yml` (trigger, `scope`,
+  `build_site`, `gates` jobs). Build, gate logic, and the deploy triple are
+  unchanged; `deploy` still needs `build_site` and every gate leg.
+- Trade-off: a gate allowlist change (`spelling-allow.txt`,
+  `external-link-domains.js`) no longer runs the build gates on its own. The
+  pre-commit hook gates staged content, and the next deploying push runs the
+  gates over everything.
+- Verified locally: `npm run test:deploy-scope` (11 cases: new/edited/deleted
+  drafts, publish, unpublish, live bundle image, `_index.md`, draft mixed with a
+  template change). Against real history the script classifies `cadc1e8`
+  (`.mcp.json`) as `docs`, `28ac853` as `content`, `c3398b6` as `full`. A fast
+  local build confirmed a draft bundle and every `*.prompt.md` file are absent
+  from `public/`. GitHub behaviour relied on, checked in the official docs:
+  `paths-ignore` skips a run only when every changed path matches
+  (<https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow>),
+  job-level `concurrency` may use the `matrix` context
+  (<https://docs.github.com/en/actions/reference/workflows-and-actions/contexts>),
+  and `actions/checkout` supports `filter` (<https://github.com/actions/checkout>).
+- To verify on `main`: push a commit that only edits a draft post; the run's
+  `scope` summary reads "No site input changed" and `build_site`, the gates, and
+  `deploy` are skipped. Push a docs-only commit: no run appears.
+
+### Related files
+
+- `.github/workflows/deploy-pages.yml`
+- `scripts/ci/deploy-scope.js`, `scripts/ci/deploy-scope.test.js`
+- `package.json` (`test:deploy-scope`)
