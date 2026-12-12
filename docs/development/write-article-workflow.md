@@ -20,8 +20,8 @@ This exists because authoring a post already means chaining research, `human-pro
 
 ## How to run it
 
-- From Claude Code: `Workflow({ name: 'write-article', args: '<topic brief>' })`, or pass `{ brief, notes, slugHint, depth }` for extra context (`depth: 'thorough'` for higher-stakes posts; default is `'quick'`).
-- Model assignment: research and the style/skills/duplicate-topic review run on Haiku; drafting, image-prompt generation, all verification passes, and the gate-check phase run on Sonnet. The per-chapter fact reviewers run on Sonnet at `high` effort, the per-chapter anti-ai-writing reviewers on Sonnet at `medium` effort; the chapter-listing step runs on Haiku at `low` effort.
+- From Claude Code: `Workflow({ name: 'write-article', args: '<topic brief>' })`, or pass `{ brief, notes, slugHint, depth, sandbox }` for extra context (`depth: 'thorough'` for higher-stakes posts; default is `'quick'`; `sandbox: false` skips every sandbox step, default is on).
+- Model assignment: research and the style/skills/duplicate-topic review run on Haiku; drafting, image-prompt generation, all verification passes, and the gate-check phase run on Sonnet. The three sandbox agents (`sandbox-research`, `sandbox-screenshots`, `sandbox-verify`) run on Opus at `high` effort; the `screenshot-redaction-check` runs on Sonnet at `high` effort. The per-chapter fact reviewers run on Sonnet at `high` effort, the per-chapter anti-ai-writing reviewers on Sonnet at `medium` effort; the chapter-listing step runs on Haiku at `low` effort.
 - Phases: `Research` (parallel: grounded web research + style/voice/duplicate review; early-exits on a near-duplicate topic) → `Draft` (write the post, then generate image prompt files) → `Verify` (in order: `human-prose-editing`, conditionally `beginner-technical-writing`, per-chapter fact-check (reviewers per chapter set by `depth`), per-chapter `anti-ai-writing` review, then a holistic read) → `Gate` (frontmatter/spelling/markdownlint/callout/when-published/preflight checks, an independent word-count check, and a manual SEO/content-quality checklist).
 
 ## Impact and verification
@@ -45,6 +45,96 @@ This exists because authoring a post already means chaining research, `human-pro
 - `.agents/skills/human-prose-editing/SKILL.md`, `.agents/skills/anti-ai-writing/SKILL.md`, `.agents/skills/beginner-technical-writing/SKILL.md`, `.agents/skills/web-research/SKILL.md`, `.agents/skills/image-caption-writing/SKILL.md`, `.agents/skills/audience-layering/SKILL.md`, `.agents/skills/code-walkthrough-authoring/SKILL.md` — skills it invokes or references
 - `.github/instructions/post-writing-skills.instructions.md` — the skill ordering/routing it follows
 - `.github/instructions/content-quality.instructions.md`, `.github/instructions/seo-compliance.instructions.md`, `.github/instructions/hugo-coding-standards.instructions.md` — the gates it checks against
+
+## Update: hands-on sandbox research, screenshots, and verification (2026-12-12)
+
+### Change summary
+
+The cloud environment now has a working SFCC sandbox: the `b2c-dx-mcp` tools,
+the `b2c` CLI, and a signed-in Business Manager through `sfcc-bm-login` (see
+`docs/development/cloud-sandbox-mcp.md`). The workflow now uses it in three
+places, each run by an Opus agent, because docs alone kept getting Business
+Manager menu paths, labels, file paths, and defaults slightly wrong, and
+screenshots were always left for a human to take.
+
+### Old vs new behavior
+
+- **Before:** every fact came from fetched docs. Screenshot placeholders always
+  became prompt files telling a human what to capture.
+- **After:**
+  1. **Research → `sandbox-research`** (after the duplicate-topic early exit,
+     so a near-duplicate never costs an Opus run). It first decides whether the
+     topic has anything observable on a sandbox and returns `used: false` if not.
+     Otherwise it checks the docs research against the real instance and returns
+     observations (each tagged as a UI/path, default, behaviour, API-shape, or
+     log-format fact, with whether the docs agree), plus Business Manager screens
+     worth capturing. The draft agent receives these and uses observed paths and
+     labels verbatim.
+  2. **Draft → `sandbox-screenshots`** (runs only when the draft has
+     `kind: "screenshot"` placeholders). It captures each screen at
+     `deviceScaleFactor: 2`, crops to the content panel, saves a PNG in the post
+     folder, and swaps the placeholder for an `img-caption` shortcode. Screens it
+     cannot reach without changing configuration keep their placeholder and get a
+     prompt file as before.
+  3. **Draft → `screenshot-redaction-check`** (Sonnet, a different agent from
+     the one that took the screenshots). It reads every captured image against a
+     shared redaction list: sandbox URL or hostname in any form (including the
+     storefront, WebDAV, and API URLs that Code Deployment, Sites, and OCAPI
+     settings pages display), realm/instance ID and the header badge, API keys,
+     client IDs and secrets, passwords, tokens, long random strings, user names,
+     e-mail addresses, and customer or order data. A leaking screenshot is
+     deleted and its placeholder restored; it is never repaired in place. If the
+     check itself returns nothing, the run logs that every screenshot is
+     unchecked.
+  4. **Verify → `sandbox-verify`**. Chapter fact reviewers now list
+     `sandboxCheckable` claims (paths, labels, defaults, log formats, response
+     shapes, anything the docs left open) without touching the sandbox
+     themselves. One Opus agent checks them all, plus captured screenshots'
+     captions and alt text, and returns read-only fixes. `fact-check-apply`
+     applies sandbox fixes for paths, labels, and defaults. For general
+     behaviour or limits that conflict with the docs, it adds a
+     `<!-- TODO verify: sandbox shows X, docs say Y -->` comment instead, because
+     one sandbox is one instance.
+- Shared guardrails in every sandbox prompt (`SANDBOX_RULES`): read-only by
+  default; no Save/Apply/Delete/Import/Run/Activate/Replicate in Business
+  Manager; no code-version activation, job runs, imports, deploys, SCAPI writes,
+  or WebDAV deletes. The only allowed write is a temporary file under WebDAV
+  `Temp/rhino-inquisitor-research/`, which is deleted afterwards. Every write is
+  reported in `sandboxActions`. The sandbox hostname, instance ID, user name,
+  credentials, and log customer data never go into output or files.
+- Gate phase: the post folder is compared against `$SFCC_SERVER`, the instance
+  ID, and `$SFCC_AM_USERNAME`, printing only match counts; any match fails the
+  gate. Every screenshot is listed in `remainingManualSteps` for the author to
+  look over before committing.
+- The return value gains `sandbox` (research, screenshots, whether the
+  redaction check ran, verification, and all `sandboxActions`), or
+  `{ disabled: true }`. `verification.factCheck.sandboxChecks` holds the
+  per-claim sandbox verdicts.
+
+### Impact and verification
+
+Only the write-article workflow changes; no site runtime or deploy gate is
+affected. A run on an SFCC topic costs up to three Opus agents and one extra
+Sonnet agent more than before; a non-SFCC topic costs one short Opus call that
+returns `used: false`. The sandbox steps need the "Rhino Inquisitor - Blog"
+cloud environment (setup script plus `SFCC_*` variables). Elsewhere, pass
+`sandbox: false`. To verify, run the workflow on a Business Manager topic and
+confirm the agent order is `sandbox-research` → `write-draft` →
+`sandbox-screenshots` → `screenshot-redaction-check` → `image-prompt-files`, and
+in Verify, `fact-review:*` → `sandbox-verify` → `fact-check-apply`. Then open
+each new PNG yourself. The script was run with mocked agents in three cases:
+sandbox on, where a screenshot removed by the redaction check fell back to a
+prompt file; research returning `used: false`; and `sandbox: false`, which ran
+no sandbox agents.
+
+### Related files
+
+- `.claude/workflows/write-article.js`: `SANDBOX_RESEARCH_SCHEMA`,
+  `SCREENSHOT_SCHEMA`, `SANDBOX_VERIFY_SCHEMA`, `SANDBOX_RULES`,
+  `SCREENSHOT_REDACTION_RULES`, the new agents, `sandboxCheckable` in
+  `CHAPTER_FACT_REVIEW_SCHEMA`, and the Gate checklist
+- `docs/development/cloud-sandbox-mcp.md`: how the sandbox tools reach the session
+- `.mcp.json`: registers `b2c-dx-mcp`
 
 ## Update: anti-ai-writing runs per chapter, after the fact-check (2026-10-06)
 

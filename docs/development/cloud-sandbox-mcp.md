@@ -47,6 +47,12 @@ setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from
 2. Run `claude mcp list` from the repo root: expect `b2c-dx-mcp ... Connected`.
 3. Ask Claude to list the sandbox's code versions through the MCP tools.
 
+## Used by
+
+- `.claude/workflows/write-article.js` uses the sandbox for hands-on research,
+  Business Manager screenshots, and claim verification. See the 2026-12-12
+  update in `docs/development/write-article-workflow.md`.
+
 ## Related files
 
 - `.mcp.json`

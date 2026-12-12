@@ -1,11 +1,11 @@
 export const meta = {
   name: 'write-article',
   description: 'Research, draft, verify, and gate-check a new rhino-inquisitor.com blog post from a topic brief',
-  whenToUse: 'When the user gives a topic/goal for a brand-new post under src/content/posts/** and wants a full first-draft pass: research, drafting, image prompts, prose/fact verification, and quality gates — stopping short of publish. Stops early after Research if the topic looks like a near-duplicate of an existing post. The fact-check runs one read-only Sonnet (high effort) reviewer per chapter, then one agent applies the merged corrections; pass args.depth: "thorough" on higher-stakes posts to add a second, adversarial reviewer per chapter (default "quick" is one reviewer per chapter). The anti-ai-writing pass also runs per chapter (one read-only Sonnet reviewer each), after the fact-check, so text written by the beginner and fact-check passes gets the same sentence-level review.',
+  whenToUse: 'When the user gives a topic/goal for a brand-new post under src/content/posts/** and wants a full first-draft pass: research, drafting, image prompts, prose/fact verification, and quality gates — stopping short of publish. Stops early after Research if the topic looks like a near-duplicate of an existing post. The fact-check runs one read-only Sonnet (high effort) reviewer per chapter, then one agent applies the merged corrections; pass args.depth: "thorough" on higher-stakes posts to add a second, adversarial reviewer per chapter (default "quick" is one reviewer per chapter). When the topic has anything observable on the connected SFCC sandbox, Opus sandbox agents check it hands-on: before drafting (real Business Manager/WebDAV paths, defaults, behaviour), after drafting (they capture the real Business Manager screenshots the draft asks for), and during the fact-check (they verify claims the chapter reviewers flag as checkable on the sandbox). Pass args.sandbox: false to skip all sandbox steps. The anti-ai-writing pass also runs per chapter (one read-only Sonnet reviewer each), after the fact-check, so text written by the beginner and fact-check passes gets the same sentence-level review.',
   phases: [
-    { title: 'Research', detail: 'grounded web research + style/skills/duplicate-topic review (Haiku); early-exits on near-duplicate topics' },
-    { title: 'Draft', detail: 'write the post + generate image/screenshot prompt files (Sonnet)' },
-    { title: 'Verify', detail: 'human-prose-editing, beginner-technical-writing, per-chapter fact-check (1 or 2 reviewers per chapter, by depth), per-chapter anti-ai-writing review, holistic read (Sonnet)' },
+    { title: 'Research', detail: 'grounded web research + style/skills/duplicate-topic review (Haiku); early-exits on near-duplicate topics; then hands-on sandbox research (Opus) when the topic is observable on the SFCC sandbox' },
+    { title: 'Draft', detail: 'write the post (Sonnet), capture real Business Manager screenshots on the sandbox (Opus), generate prompt files for the remaining images (Sonnet)' },
+    { title: 'Verify', detail: 'human-prose-editing, beginner-technical-writing, per-chapter fact-check (1 or 2 reviewers per chapter, by depth) plus sandbox verification of flagged claims (Opus), per-chapter anti-ai-writing review, holistic read (Sonnet)' },
     { title: 'Gate', detail: 'run repo quality gates, independently verify word count, and report pass/fail (Sonnet)' },
   ],
 }
@@ -14,10 +14,11 @@ const brief = typeof args === 'string' ? args : (args && args.brief) || ''
 const notes = typeof args === 'object' && args && args.notes ? args.notes : ''
 const slugHint = typeof args === 'object' && args && args.slugHint ? args.slugHint : ''
 const depth = typeof args === 'object' && args && args.depth === 'thorough' ? 'thorough' : 'quick'
+const sandboxEnabled = !(typeof args === 'object' && args && args.sandbox === false)
 
 if (!brief) {
   throw new Error(
-    "write-article requires args: either a topic-brief string, or an object like { brief: 'topic and goal', notes: 'optional extra context', slugHint: 'optional-preferred-slug', depth: 'quick' | 'thorough' }"
+    "write-article requires args: either a topic-brief string, or an object like { brief: 'topic and goal', notes: 'optional extra context', slugHint: 'optional-preferred-slug', depth: 'quick' | 'thorough', sandbox: true | false }"
   )
 }
 
@@ -167,6 +168,18 @@ const CHAPTER_FACT_REVIEW_SCHEMA = {
     },
     codeAndCommandIssues: { type: 'array', items: { type: 'string' }, description: 'Problems in code blocks, commands, URLs, paths, or Mermaid diagrams in this chapter' },
     linkIssues: { type: 'array', items: { type: 'string' }, description: 'Broken, wrong, or mis-attributed links in this chapter' },
+    sandboxCheckable: {
+      type: 'array',
+      description: 'Claims in this chapter that a real SFCC sandbox could confirm or refute better than the docs (menu paths, labels, file/WebDAV paths, default values, log formats, response shapes)',
+      items: {
+        type: 'object',
+        properties: {
+          quote: { type: 'string', description: 'Short verbatim text from the post' },
+          whatToCheck: { type: 'string', description: 'What to look at on the sandbox, and why the docs did not settle it' },
+        },
+        required: ['quote', 'whatToCheck'],
+      },
+    },
   },
   required: ['chapter', 'chapterVerdict', 'claims'],
 }
@@ -235,6 +248,116 @@ const GATE_SCHEMA = {
   required: ['passed', 'verifiedWordCount'],
 }
 
+const SANDBOX_RESEARCH_SCHEMA = {
+  type: 'object',
+  properties: {
+    used: { type: 'boolean', description: 'False if nothing in this topic can be observed on the sandbox, so no sandbox work was done' },
+    skipReason: { type: 'string' },
+    observations: {
+      type: 'array',
+      description: 'Facts seen first-hand on the sandbox',
+      items: {
+        type: 'object',
+        properties: {
+          fact: { type: 'string', description: 'What was observed, stated precisely (exact menu path, label, file path, default value, response field, log line format)' },
+          howObserved: { type: 'string', description: 'Tool or steps used: b2c-dx-mcp tool name, b2c CLI command, or Business Manager navigation' },
+          scope: { type: 'string', enum: ['ui-or-path', 'default-value', 'behaviour', 'api-shape', 'log-format'] },
+          agreesWithDocs: { type: 'string', description: "'yes', 'no: <what the docs say instead>', or 'docs-silent'" },
+        },
+        required: ['fact', 'howObserved', 'scope'],
+      },
+    },
+    screenshotCandidates: {
+      type: 'array',
+      description: 'Business Manager screens worth showing in the post. Not captured yet: capture happens after drafting.',
+      items: {
+        type: 'object',
+        properties: {
+          bmPath: { type: 'string', description: 'Exact menu path, e.g. Administration > Site Development > Code Deployment' },
+          shows: { type: 'string', description: 'What the screen proves for the article' },
+        },
+        required: ['bmPath', 'shows'],
+      },
+    },
+    couldNotObserve: { type: 'array', items: { type: 'string' }, description: 'What was tried but could not be checked on this sandbox, and why' },
+    sandboxActions: { type: 'array', items: { type: 'string' }, description: 'Every write made to the sandbox (expected: none) and its clean-up' },
+  },
+  required: ['used', 'observations'],
+}
+
+const SCREENSHOT_SCHEMA = {
+  type: 'object',
+  properties: {
+    captured: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          placeholder: { type: 'string', description: 'The PLACEHOLDER filename that was replaced' },
+          file: { type: 'string', description: 'Repo-relative path of the saved screenshot' },
+          bmPath: { type: 'string' },
+          redactions: { type: 'string', description: "What was masked or cropped out (instance name, user name, ...), or 'none needed'" },
+        },
+        required: ['placeholder', 'file'],
+      },
+    },
+    notCaptured: {
+      type: 'array',
+      items: { type: 'object', properties: { placeholder: { type: 'string' }, reason: { type: 'string' } }, required: ['placeholder', 'reason'] },
+    },
+    sandboxActions: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['captured', 'notCaptured'],
+}
+
+const SANDBOX_VERIFY_SCHEMA = {
+  type: 'object',
+  properties: {
+    checks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          quote: { type: 'string' },
+          verdict: { type: 'string', enum: ['confirmed', 'contradicted', 'partially_confirmed', 'could_not_check'] },
+          observed: { type: 'string', description: 'What the sandbox actually showed, and how it was checked' },
+          oldText: { type: 'string', description: 'Exact verbatim substring of the post to replace, if a fix is needed' },
+          newText: { type: 'string' },
+        },
+        required: ['quote', 'verdict', 'observed'],
+      },
+    },
+    sandboxActions: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['checks'],
+}
+
+// Shared guardrails for every agent that touches the sandbox. The sandbox is a
+// real, shared SFCC instance, not a throwaway container.
+const SANDBOX_RULES = `How to reach the sandbox (already configured in this environment; credentials come from env vars, never from you):
+- b2c-dx-mcp MCP tools (load them with ToolSearch, e.g. "+b2c-dx-mcp webdav", "+b2c-dx-mcp logs", "+b2c-dx-mcp docs"): WebDAV listing/reading, instance logs, docs search, XSD schemas, project inspection. \`config_inspect\` shows which auth methods work: WebDAV uses basic auth; OCAPI/SCAPI may have no API client configured, so SCAPI calls can fail. Say so rather than guessing.
+- The \`b2c\` CLI on PATH (e.g. \`b2c webdav ls --root cartridges\`), same credentials.
+- Business Manager UI: run \`sfcc-bm-login\` once to sign in (it saves cookies to \`~/.sfcc/bm-state.json\`), then drive Business Manager with a short Playwright script: \`require('playwright')\`, \`chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined })\`, \`browser.newContext({ storageState: <that file> })\`, start at \`https://\${SFCC_SERVER}/on/demandware.store/Sites-Site/default/ViewApplication-DisplayWelcomePage\`. If a page lands on an Account Manager login, the session expired: run \`sfcc-bm-login\` again. Keep scripts and scratch output in a fresh temp dir (\`mktemp -d\`), never in the repo.
+- Read the real UI: use the Business Manager module search, the menu tree, page titles and breadcrumbs to record exact menu paths and labels, not what you remember.
+
+Safety, all mandatory:
+- Read-only by default. In Business Manager, never click Save, Apply, Delete, Remove, Import, Export, Run, Activate, Replicate, or anything that submits a form or changes configuration. Navigating, expanding, searching and reading are fine.
+- No code-version activation, job runs, site imports/exports, replication, cartridge deploys, data writes through SCAPI/OCAPI, or WebDAV deletes. If one experiment genuinely needs a write, limit it to a new file under WebDAV \`Temp/rhino-inquisitor-research/\`, delete it afterwards, and list it in sandboxActions. Anything beyond that: do not do it; note it in couldNotObserve instead.
+- What you see on this sandbox is one instance's current state (its version, its sample data, its feature switches). It proves that a menu path, label, file path or default exists here; it does not prove general platform behaviour or limits. Say which kind of fact each observation is.
+- Never copy the sandbox hostname, realm/instance ID, user name, e-mail address, credentials, or any customer/shopper data from logs into your output, the post, or any file. Write generic placeholders (\`<your-sandbox>.dx.commercecloud.salesforce.com\`) instead.`
+
+// What a published screenshot must never show. Used by the capture agent and,
+// independently, by the redaction check that inspects every saved image.
+const SCREENSHOT_REDACTION_RULES = `A screenshot is published on a public blog. It must not show any of these, anywhere in the image (body text, table cells, form fields, tooltips, breadcrumbs, footers, code/log panes):
+- The sandbox URL or hostname, in any form: the full host (\`$SFCC_SERVER\`), any \`*.dx.commercecloud.salesforce.com\` or \`*.demandware.net\` host, storefront/WebDAV/OCAPI/SCAPI URLs built on it (Code Deployment, Storefront URLs, Sites, Aliases and Open Commerce API Settings pages all display these), and the short code/organization ID (e.g. \`f_ecom_xxxx_000\`).
+- The realm or instance ID (e.g. \`zzxx_007\`, \`ZZXX-007\`), including the "Sandbox - XXXX_000" badge in the header.
+- API keys and secrets of any kind: client IDs (UUID-shaped), client secrets, passwords (even masked as dots, if the field is shown), access/refresh tokens, \`Bearer\` values, private keys, certificates, WebDAV/SFTP passwords, service credential fields (Administration > Operations > Services > Credentials), API key fields in custom site preferences, and any long random-looking string (20+ letters/digits) that could be one.
+- Personal data: user names, first names ("Welcome to Merchant Tools, <name>!"), e-mail addresses, Account Manager logins, and any customer, shopper, or order data.
+How to meet this:
+- Prefer screens and regions that do not contain these at all; crop to the panel that makes the point.
+- Before capturing, scrub the page: in \`page.evaluate\`, walk the text nodes AND the \`value\` of every input/textarea/select in the capture region, and replace anything matching the host, \`process.env.SFCC_SERVER\`, the instance ID derived from it, \`process.env.SFCC_AM_USERNAME\`, an e-mail pattern, a UUID pattern, a 20+ character token pattern, or \`Bearer \` with a neutral placeholder (\`<your-sandbox>\`, \`<client-id>\`, \`<redacted>\`), or blank it. Blank every password field. Pass the values into the page as arguments; never hard-code them into a script file in the repo.
+- After capturing, the scrub must be confirmed by eye: open the PNG with the Read tool and check every visible string against the list above. If anything remains, re-mask and re-capture, or drop the screenshot.`
+
 phase('Research')
 log('Researching sources and reviewing house style/voice in parallel.')
 
@@ -287,8 +410,40 @@ if (styleGuide.duplicateRisk && styleGuide.duplicateRisk.toLowerCase().startsWit
   }
 }
 
+let sandboxResearch = null
+if (sandboxEnabled) {
+  log('Checking the topic hands-on on the SFCC sandbox (Opus): real paths, defaults, behaviour, and screens worth capturing.')
+  sandboxResearch = await agent(
+    `You are the hands-on research agent for a new rhino-inquisitor.com post (an SFCC / Salesforce B2C Commerce blog). This environment is connected to a working SFCC sandbox. Docs research has already run; your job is to check on the real instance whatever the post will depend on that the docs alone cannot settle, so the draft rests on observed paths and screens instead of remembered ones.
+
+Topic brief: "${brief}"
+${notes ? `Additional notes from the requester: ${notes}` : ''}
+
+Docs research already gathered (verify the parts that are observable; look hardest at Business Manager menu paths, labels, WebDAV/file paths, default preference values, log formats, and API response shapes):
+${JSON.stringify(research)}
+
+First decide whether this topic has anything observable on a sandbox. If it does not (for example a post about writing, AI tooling, or a conference), return \`used: false\` with a one-line skipReason straight away and do no sandbox work.
+
+Otherwise:
+1. For each fact the article will rely on that the sandbox can show, check it and record exactly what you saw and how.
+2. Note where the sandbox disagrees with the docs research (a renamed menu, a moved setting, a different default). Those disagreements matter most.
+3. List the Business Manager screens that would make good screenshots for this post (exact path and what each proves). Open each one to confirm it exists and has something worth showing, but do not save screenshots: the post isn't written yet.
+
+${SANDBOX_RULES}
+
+Return used, skipReason, observations, screenshotCandidates, couldNotObserve, sandboxActions.`,
+    { label: 'sandbox-research', phase: 'Research', model: 'opus', effort: 'high', schema: SANDBOX_RESEARCH_SCHEMA }
+  )
+  if (!sandboxResearch) log('Sandbox research returned nothing; drafting from docs research only.')
+  else if (!sandboxResearch.used) log(`Sandbox research skipped: ${sandboxResearch.skipReason || 'nothing observable for this topic'}`)
+  else log(`Sandbox research recorded ${(sandboxResearch.observations || []).length} observation(s) and ${(sandboxResearch.screenshotCandidates || []).length} screenshot candidate(s).`)
+} else {
+  log('Sandbox steps disabled (args.sandbox === false).')
+}
+const sandboxUsed = Boolean(sandboxResearch && sandboxResearch.used)
+
 phase('Draft')
-log('Writing the draft, then generating image/screenshot prompt files for it.')
+log('Writing the draft, then capturing sandbox screenshots and generating prompt files for the remaining images.')
 
 const draft = await agent(
   `Write a new blog post for rhino-inquisitor.com from the research and style findings below. This is a live Hugo site — follow its conventions exactly.
@@ -302,7 +457,11 @@ ${JSON.stringify(research)}
 
 Style, voice, and scope findings:
 ${JSON.stringify(styleGuide)}
-
+${sandboxUsed ? `
+Hands-on sandbox findings (observed on a real SFCC sandbox; for menu paths, labels, file paths, and defaults these beat docs that disagree, while general platform behaviour and limits still need a docs source):
+${JSON.stringify(sandboxResearch)}
+Use the observed menu paths and labels verbatim. Never write the sandbox's hostname, instance ID, or user name into the post; use a placeholder such as \`<your-sandbox>\` where a host is needed. Where a screenshotCandidate supports a point the post makes, insert a screenshot placeholder for it (step 7) with the exact Business Manager path in its placementNote: a later step captures it on the sandbox.
+` : ''}
 Requirements:
 1. Read \`src/content/posts/AGENTS.md\` in full and follow it — the authoritative style guide (voice, structure, front matter field order, length, endings, boundaries).
 2. Read \`src/archetypes/posts.md\` for the front matter shape.
@@ -320,10 +479,71 @@ Return slug, url, filePath (repo-relative), title, wordCount (body word count), 
 
 log(`Draft written: ${draft.filePath}`)
 
+const screenshotsNeeded = (draft.imagesNeeded || []).filter((img) => img.kind === 'screenshot')
+let screenshots = null
+if (sandboxEnabled && screenshotsNeeded.length) {
+  log(`Capturing ${screenshotsNeeded.length} Business Manager screenshot(s) on the sandbox (Opus).`)
+  screenshots = await agent(
+    `The draft at \`${draft.filePath}\` has screenshot placeholders. Capture each one for real on the connected SFCC sandbox and put it in the post.
+
+Screenshots to capture: ${JSON.stringify(screenshotsNeeded)}
+${sandboxUsed ? `Screens the sandbox research already found: ${JSON.stringify(sandboxResearch.screenshotCandidates || [])}` : ''}
+
+For each placeholder:
+1. Read the surrounding paragraphs so the shot shows what that part of the post argues.
+2. Navigate to the screen in Business Manager (Playwright, saved session) and set it to the state the text describes, without changing any setting (see the safety rules). Use a 1440x900 viewport at \`deviceScaleFactor: 2\`.
+3. Capture only the region that matters: an element screenshot or \`clip\` of the content panel, not the whole browser. Leave out the top bar with the instance name and the user menu.
+4. Redact, following the screenshot redaction rules below exactly: scrub the page before capture, then open the PNG with the Read tool and check it by eye. A screenshot that still shows a URL, hostname, instance ID, key, secret, or personal data must not be saved in the repo. Record what you masked in \`redactions\`.
+5. Save it as PNG next to the post: \`src/content/posts/${draft.slug}/<descriptive-kebab-name>.png\` (plain descriptive name, no hash suffix).
+6. In the post, replace the placeholder with \`{{< img-caption src="<file>.png" alt="A screenshot of ..." caption="..." link="<file>.png" >}}\` matching existing posts (e.g. \`src/content/posts/sfcc-webdav-deployment-failures-explained/index.md\`). Alt text describes the screen, under 125 characters; the caption carries the point, per \`.agents/skills/image-caption-writing/SKILL.md\`. If what you see contradicts the sentence next to it (a different label, path, or default), do not change the prose: report it in notCaptured or in the redactions note so the fact-check picks it up.
+7. If a screen cannot be reached on this sandbox, or would need a configuration change to show the right state, leave the placeholder in place and list it in notCaptured with the reason.
+
+Only edit the screenshot placeholders and the image files; no other prose.
+
+${SCREENSHOT_REDACTION_RULES}
+
+${SANDBOX_RULES}
+
+Return captured, notCaptured, sandboxActions.`,
+    { label: 'sandbox-screenshots', phase: 'Draft', model: 'opus', effort: 'high', schema: SCREENSHOT_SCHEMA }
+  )
+  if (screenshots) log(`Captured ${(screenshots.captured || []).length} screenshot(s); ${(screenshots.notCaptured || []).length} left for a human.`)
+}
+let redactionCheck = null
+if (screenshots && (screenshots.captured || []).length) {
+  // Independent check: an agent that did not take the screenshots inspects each
+  // one. It can only remove a leaking image, never "fix" it in place.
+  redactionCheck = await agent(
+    `Check every screenshot below for leaked sensitive data before it can be published on a public blog. You did not take them; assume the capture agent missed something.
+
+Screenshots: ${JSON.stringify(screenshots.captured)}
+Post: \`${draft.filePath}\`
+
+For each file: open it with the Read tool and read every visible string, including small print, table cells, form fields and footers. Compare against the rules below, and also run \`grep -c\` style checks you can do without printing secrets: e.g. confirm the post itself does not contain \`$SFCC_SERVER\`, the instance ID, or \`$SFCC_AM_USERNAME\` (compare in a shell, print only match counts, never the values).
+
+If a screenshot leaks anything, delete the PNG, replace its \`img-caption\` shortcode in the post with the original placeholder (\`![<alt text>](<placeholder>)\`), and report it as removed. Do not try to repair the image yourself. Do not edit anything else.
+
+${SCREENSHOT_REDACTION_RULES}
+
+Return captured (only screenshots that passed, same shape as given) and notCaptured (each removed screenshot, with reason "redaction check: <what leaked, described without repeating the value>").`,
+    { label: 'screenshot-redaction-check', phase: 'Draft', model: 'sonnet', effort: 'high', schema: SCREENSHOT_SCHEMA }
+  )
+  if (!redactionCheck) {
+    log('Redaction check returned nothing: treating every captured screenshot as unchecked. Review them by hand before committing.')
+  } else {
+    const removed = (redactionCheck.notCaptured || []).length
+    if (removed) log(`Redaction check removed ${removed} screenshot(s) that showed sensitive data; they fall back to prompt files.`)
+    screenshots = { ...screenshots, captured: redactionCheck.captured || [], notCaptured: [...(screenshots.notCaptured || []), ...(redactionCheck.notCaptured || [])] }
+  }
+}
+const capturedPlaceholders = new Set(((screenshots && screenshots.captured) || []).map((c) => c.placeholder))
+const imagesForPrompts = (draft.imagesNeeded || []).filter((img) => !capturedPlaceholders.has(img.filename))
+
 const imagePrompts = await agent(
   `Generate prompt files for the images/screenshots the draft at \`${draft.filePath}\` still needs, so a human (or a separate image-generation agent with zero access to this repository) can produce them from the prompt file alone.
 
-Images to cover: ${JSON.stringify(draft.imagesNeeded)}
+Images to cover: ${JSON.stringify(imagesForPrompts)}${capturedPlaceholders.size ? `
+(Screenshots already captured on the sandbox and placed in the post, so skip them: ${JSON.stringify([...capturedPlaceholders])})` : ''}
 
 For each image, create a prompt file at \`src/content/posts/${draft.slug}/prompts/<filename-without-extension>.prompt.md\` (create the \`prompts/\` folder if needed — these are working notes, not published content, and are not image files themselves). Open with what the image is for and exactly where it sits in the article (section heading, position relative to nearby prose/code).
 
@@ -414,6 +634,9 @@ Author's brief and notes, for telling author observations apart from claims the 
 
 Research already gathered: ${JSON.stringify(research)}
 
+${sandboxEnabled ? `A working SFCC sandbox is available to a separate agent after you. Do not use it yourself. List in \`sandboxCheckable\` every claim in your chapter that the sandbox could settle better than the docs: Business Manager menu paths and labels, WebDAV/file paths, default preference values, log line formats, API response shapes, and anything the docs left ambiguous or that you marked \`unverifiable_*\`. Claims already observed first-hand in the sandbox research below need no re-check unless the post words them differently.
+Sandbox research: ${JSON.stringify(sandboxUsed ? sandboxResearch.observations || [] : [])}
+` : ''}
 Keep the author's voice (British English, first person, dry, practitioner tone) in any \`newText\`, and keep fixes minimal. Flag any \`<!-- TODO verify -->\` comment in your chapter and propose how to resolve it. Include verified claims too (severity \`none\`) so the report shows coverage.`
 
 const chapterReviews = (
@@ -440,16 +663,41 @@ const flaggedClaims = chapterReviews.flatMap((r) => (r.claims || []).filter((c) 
 const reviewSources = [...new Set(chapterReviews.flatMap((r) => (r.claims || []).flatMap((c) => c.sourceUrls || [])))]
 log(`Chapter reviewers checked ${chapterReviews.reduce((n, r) => n + (r.claims || []).length, 0)} claim(s) and flagged ${flaggedClaims.length}.`)
 
+const sandboxClaims = chapterReviews.flatMap((r) => (r.sandboxCheckable || []).map((c) => ({ chapter: r.chapter, ...c })))
+let sandboxVerify = null
+if (sandboxEnabled && sandboxClaims.length) {
+  log(`Checking ${sandboxClaims.length} claim(s) the chapter reviewers flagged as sandbox-checkable (Opus).`)
+  sandboxVerify = await agent(
+    `Chapter reviewers fact-checking \`${draft.filePath}\` flagged these claims as ones a real SFCC sandbox can settle better than the docs. Check each one on the connected sandbox. This is READ-ONLY for the post: do not edit it or any repo file; return fixes in the schema, with \`oldText\` an exact verbatim substring of the post.
+
+Claims to check: ${JSON.stringify(sandboxClaims)}
+${screenshots && (screenshots.captured || []).length ? `Screenshots already placed in the post (their captions and alt text are claims too; check they match what the screen shows): ${JSON.stringify(screenshots.captured)}` : ''}
+
+For each claim, look at the real thing (Business Manager screen, WebDAV listing, log file, MCP docs/schema lookup) and record what you saw and how. Use \`could_not_check\` when the sandbox cannot show it (feature not enabled, needs a configuration change, needs an API client this environment lacks). Do not reach for \`confirmed\` on a near match: a menu item named slightly differently is \`partially_confirmed\` with a fix. Keep the author's voice (British English, first person, dry) in any \`newText\`, and never put the sandbox hostname, instance ID, or user name into it.
+
+${SANDBOX_RULES}
+
+Return checks and sandboxActions.`,
+    { label: 'sandbox-verify', phase: 'Verify', model: 'opus', effort: 'high', schema: SANDBOX_VERIFY_SCHEMA }
+  )
+  if (sandboxVerify) {
+    const contradicted = (sandboxVerify.checks || []).filter((c) => c.verdict === 'contradicted' || c.verdict === 'partially_confirmed').length
+    log(`Sandbox verification: ${(sandboxVerify.checks || []).length} claim(s) checked, ${contradicted} needing a fix.`)
+  }
+}
+
 const factCheckResult = await agent(
   `Read-only reviewers just fact-checked \`${draft.filePath}\` chapter by chapter (${reviewersPerChapter} reviewer(s) per chapter). Their reports are below. Apply the corrections to the file.
 
 Chapter reviews: ${JSON.stringify(chapterReviews)}
 Research already gathered: ${JSON.stringify(research)}
+${sandboxVerify ? `Hands-on sandbox checks of flagged claims: ${JSON.stringify(sandboxVerify.checks || [])}` : ''}
 
 How to apply:
 - Apply every fix marked \`incorrect\`, \`partially_correct\`, or \`unverifiable_and_overstated\`, plus the code, command, and link issues. Where two reviewers of the same chapter disagree, or a fix looks wrong, re-check the source with a fresh Bonsai fetch before deciding; do not settle it by vote count.
 - \`oldText\` was quoted from the file before any fix landed, so an earlier fix may have changed the text: apply by meaning when the exact string no longer matches.
 - Per-chapter reviewers cannot see contradictions BETWEEN chapters. Read the post once more after applying and fix any you find (for example a diagram or script in one chapter that contradicts the advice in another, or the same number stated differently twice).
+- Sandbox checks: apply \`contradicted\` and \`partially_confirmed\` fixes for menu paths, labels, file paths, and default values, where what the sandbox shows beats a doc that disagrees. For general platform behaviour or limits, a sandbox observation shows one instance only: if it conflicts with the docs, do not pick one; add a \`<!-- TODO verify: sandbox shows X, docs say Y -->\` comment for the author.
 - Resolve existing \`<!-- TODO verify -->\` comments where the reviews settle them. For anything you genuinely cannot resolve, leave or add an inline \`<!-- TODO verify: ... -->\` comment rather than guessing.
 
 Return verifiedClaims (count of claims evaluated across all chapters, including ones confirmed fine), correctionsMade (each naming the chapter, the wrong claim, and the fix), unverifiableClaims, and sourcesRecheckedUrls.`,
@@ -458,6 +706,7 @@ Return verifiedClaims (count of claims evaluated across all chapters, including 
 factCheckResult.sourcesRecheckedUrls = [...new Set([...(factCheckResult.sourcesRecheckedUrls || []), ...reviewSources])]
 factCheckResult.chaptersChecked = chapterTargets
 factCheckResult.chapterVerdicts = chapterReviews.map((r) => ({ chapter: r.chapter, verdict: r.chapterVerdict }))
+if (sandboxVerify) factCheckResult.sandboxChecks = sandboxVerify.checks || []
 
 // anti-ai-writing runs per chapter AFTER the fact-check: the beginner and
 // fact-check passes write new sentences, and a whole-post pass before them
@@ -571,6 +820,7 @@ Also manually confirm against \`.agents/skills/hugo-development/SKILL.md\` and t
 - heroImage is non-empty and heroImageAlt is set with descriptive alt text under 125 characters — every post requires a hero image, so flag it as a failure if either is blank or missing
 - every image reference has non-empty, descriptive alt text
 - all internal links are relative paths — no absolute rhino-inquisitor.com URLs
+- the post and its folder contain no sandbox details: compare in a shell against \`$SFCC_SERVER\`, the instance ID derived from it, and \`$SFCC_AM_USERNAME\`, printing only match counts, never the values; any match is a failure. Every screenshot (\`.png\` in the post folder that is not the hero image) must be listed in remainingManualSteps as "eyeball screenshot <file> for URLs, keys and personal data before committing"
 - any internal link that points to another \`draft: true\` post is wrapped in the \`{{< when-published >}}\` shortcode (see \`docs/publishing/when-published-shortcode.md\`) — a direct link to an unpublished draft fails the deploy's internal-link gate
 - body starts headings at \`##\`, fenced code blocks carry a language tag
 - list every remaining \`<!-- TODO ... -->\` comment (\`TODO verify\` from the fact-check, \`TODO author\` from the prose passes) in remainingManualSteps. Hugo does not render raw HTML in Markdown (\`markup.goldmark.renderer.unsafe\` defaults to false and this repo does not set it), so a comment left behind never shows on the page and no gate catches it; leave them in the file for the author
@@ -591,6 +841,19 @@ return {
   wordCount: draft.wordCount,
   duplicateRisk: styleGuide.duplicateRisk,
   imagePromptFiles: imagePrompts.promptFiles,
+  sandbox: sandboxEnabled
+    ? {
+        research: sandboxResearch,
+        screenshots,
+        redactionCheckRan: Boolean(redactionCheck),
+        verification: sandboxVerify,
+        sandboxActions: [
+          ...((sandboxResearch && sandboxResearch.sandboxActions) || []),
+          ...((screenshots && screenshots.sandboxActions) || []),
+          ...((sandboxVerify && sandboxVerify.sandboxActions) || []),
+        ],
+      }
+    : { disabled: true },
   mermaidDiagramsAdded: draft.mermaidDiagramsAdded,
   openQuestionsForAuthor: draft.openQuestionsForAuthor,
   verification: {
