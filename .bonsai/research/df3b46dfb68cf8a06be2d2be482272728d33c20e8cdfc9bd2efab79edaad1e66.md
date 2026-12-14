@@ -18,20 +18,19 @@ format_available:
   - detailed
 tier: standard
 ttl: 
-fetched_at: 2026-07-09T12:18:23.860Z
-validated_at: 2026-07-09T12:18:23.860Z
-stale_after: 2026-08-08T12:18:23.860Z
+fetched_at: 2026-12-14T08:47:59.539Z
+validated_at: 2026-12-14T08:47:59.539Z
+stale_after: 2027-01-13T08:47:59.539Z
 capture_method: route_markdown
 extraction_status: extracted
 extraction_confidence: high
 quality_notes:
   - captured from public Markdown/MDX source: https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/about.md
-  - auto-generated tags via keyword extraction
 supplied_at: 
 supplied_by: 
-etag: "fc850dea5383b261756d9e8abbac9b97"
-last_modified: Thu, 09 Jul 2026 01:19:25 GMT
-content_hash: 3b3435d53ab1657a174e187536e2a45127841becb2069e831eac8d193844dc0f
+etag: "211820927ae17f2dd5f3c11f44986b62"
+last_modified: Fri, 11 Dec 2026 01:28:34 GMT
+content_hash: 44aee22f801a9d7282e727bf0bbd2c755c97beb32f4c312dd199ce5365701f07
 token_estimate:
   compressed: 111
   detailed: 124
@@ -60,7 +59,7 @@ Store locator is generally available with Retail React App version 4.0 or later 
 
 ### PWA Kit - Store Locator Support
 
-Store locator is generally available with Retail React App version 4.0 or later and Commerce SDK React version 2.0.1 or later. With our store locator, your shoppers can find nearby storefront locations based on their ZIP code, city, and more. Easily extend your store information in Business Manager to customize the displayed location metadata on your site. See [Boost In-Store Sales with Store Locator](/docs/commerce/b2c-commerce/guide/store-locator.html).
+Store locator is generally available with Retail React App version 4.0 or later and Commerce SDK React version 2.0.1 or later. With our store locator, your shoppers can find nearby storefront locations based on their ZIP code, city, and more. Easily extend your store information in Business Manager to customize the displayed location metadata on your site. See [Boost In-Store Sales with Store Locator](/docs/commerce/b2c-commerce/guide/store-locator.md).
 
 ## Provenance
 

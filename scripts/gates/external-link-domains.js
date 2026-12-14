@@ -336,6 +336,7 @@ const DOMAIN_RULES = Object.freeze({
   'newsroom.fedex.com': STATUS,
   'nl.wikipedia.org': STATUS,
   'northafricadreamin.com': STATUS,
+  'nodejs.org': STATUS,
   'ocapi-settings-with-ease.herokuapp.com': STATUS,
   'open.spotify.com': STATUS,
   'openai.com': STATUS,
