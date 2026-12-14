@@ -75,11 +75,18 @@ What should reach the instance is the build output: `static/default/js/main.js`,
 
 ## Reading a Node CVE Against Your Project
 
-Take the Node.js December 2026 security releases as an example. The [official advisory](https://nodejs.org/blog/vulnerability/december-2026-security-releases) covers the 22.x, 24.x, and 26.x lines. The high-severity issues include an HTTP/2 use-after-free (a memory-handling bug) that lets a remote client crash a server, a TLS client-certificate flag that isn't reset on renegotiation, incomplete hostname verification for bracketed IPv6 addresses, and a PEM key with certain headers that blocks the event loop reading standard input.
+Take the Node.js December 2026 security releases as an example. The [official advisory](https://nodejs.org/blog/vulnerability/december-2026-security-releases) covers the 22.x, 24.x, and 26.x lines and lists 17 CVEs. A CVE (Common Vulnerabilities and Exposures entry) is the public ID for one known flaw, and it's what your scanner matches against. Four of them are rated high:
 
-Read those again. Every one describes a Node process that is a server, a TLS client or server, or a consumer of key material from outside. webpack compiling your Sass on a laptop is none of those. (I'd check each CVE identifier against the advisory or NVD before pasting it into a compliance ticket; I'm deliberately not repeating them here.)
+- **CVE-2026-143941:** an HTTP/2 use-after-free (memory freed while still in use) that lets a remote client crash a Node server.
+- **CVE-2026-143942:** after a TLS renegotiation, a server can keep treating a client as authorised even though it switched to a certificate the server doesn't trust.
+- **CVE-2026-143943:** a TLS client connecting to a bracketed IPv6 address such as `[::1]` can accept a certificate issued for a host name instead.
+- **CVE-2026-143948:** a public key file with certain PEM headers makes Node wait for a pass phrase on the terminal, which freezes the process.
 
-So the question for every advisory is the same: which of my Node processes does the vulnerable code path touch?
+The other 13, rated medium and low, sit in the same areas: HTTP/2, TLS and certificate checks, proxy settings, server access lists, and the Permission Model.
+
+Read those again. Every one describes a Node process that is a server, a TLS client or server, or a consumer of key material from outside. webpack compiling your Sass on a laptop is none of those.
+
+So the question for every advisory is the same: which of my Node processes does the vulnerable code path touch? The flowchart starts with the version check. End-of-life lines get no fixes at all, so an advisory that doesn't list them doesn't make them safe. It means no patch is coming, and you should assume they are affected. `node --version` on each machine and CI runner tells you which line you're on.
 
 ```mermaid
 flowchart TD
@@ -102,28 +109,29 @@ Three things still deserve attention even when the answer is "build tool only".
 
 ## Upgrading an Older SFRA Project
 
-The SFRA side of this has its own history. At one point the SFRA README recommended Node 12.21.0 (a February 2021 release), and the old toolchain (node-sass, webpack 4 via older `sgmf-scripts` releases) fights newer Node majors. I covered the mechanics in [Using Node 18 with SFRA](/how-to-use-node-18-with-sfra/), including the removal of `node-sass` in SFRA 6.2.0 and the OpenSSL legacy-provider workaround older webpack setups need. I won't repeat those steps here. Salesforce's own [Get Started with SFRA](https://developer.salesforce.com/docs/commerce/sfra/guide/b2c-build-sfra.html) page names Node 18 as the version tested with SFRA, so treat anything newer as your own verification job.
+The SFRA side of this has its own history. At one point the SFRA README recommended Node 12.21.0 (a February 2021 release), and the old toolchain fights newer Node majors. That toolchain is `node-sass`, a Sass compiler that ships native binaries built for specific Node versions, and webpack 4, pulled in by older releases of `sgmf-scripts`, the package that holds SFRA's build scripts. I covered the mechanics in [Using Node 18 with SFRA](/how-to-use-node-18-with-sfra/), including the removal of `node-sass` in SFRA 6.2.0 and the OpenSSL legacy-provider workaround older webpack setups need. I won't repeat those steps here. Salesforce's own [Get Started with SFRA](https://developer.salesforce.com/docs/commerce/sfra/guide/b2c-build-sfra.html) page names Node 18 as the version tested with SFRA, so treat anything newer as your own verification job.
 
-Since the original question was about SFRA 6.3.0: I haven't checked what Node versions its `package.json` declares, so look at the `engines` field in that release before you quote one.
+Since the original question was about SFRA 6.3.0: I don't have a Node version to quote for that release, so check the `engines` field in its `package.json` before you put one in a ticket. If its dependencies still list `node-sass`, the Node 18 post applies to you as written.
 
-What I'd add is the order of operations, which is my own opinion and not Salesforce guidance. LTS (long-term support) lines are the Node versions that typically get critical bug fixes, security fixes included, for about 30 months in total. Moving from Node 14 to a current LTS in a single jump is possible. Moving in two hops (14 to 18, then to 24) isolates failures: if the build breaks, you know which step broke it.
+What I'd add is the order of operations. Salesforce doesn't prescribe one, so this is my own. LTS (long-term support) lines are the Node versions that typically get critical bug fixes, security fixes included, for about 30 months in total. From Node 14, I'd go in two hops: first to 18, the version Salesforce tests SFRA with, then to 24. A single jump can work, but two hops isolate failures. If the build breaks, you know which step broke it. Run the list below once per hop.
 
 1. **Pin the starting point.** Record `node --version`, `npm --version`, and commit your `package-lock.json`. A reproducible baseline beats a clever fix.
-2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain compiled code (native modules) built against a specific Node version (unless they use Node-API), and stale binaries from the old version cause the weirdest errors.
-3. **Run the build scripts your project defines.** SFRA ships compile scripts for JavaScript and Sass in `package.json`; run all of them, plus the font and linting scripts if you use them.
-4. **Diff the output.** Compare the new `static/default/js` and `css` bundles against the old ones. A different compressor version can change bundle sizes, and a sudden large drop deserves a look, because it can mean part of the code silently stopped being bundled.
+2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain native modules, compiled code built for one Node version. Packages built on Node-API survive the switch. The rest need a fresh install, and stale binaries from the old version cause the weirdest errors.
+3. **Run the build scripts your project defines.** They live in the `scripts` block of `package.json`. In SFRA that means `npm run compile:js`, `npm run compile:scss`, and `npm run compile:fonts`, plus `npm run lint:js` and `npm run lint:css` if you lint. Your project may add or rename some.
+4. **Diff the output.** The compile scripts write their bundles into `cartridge/static/default/js` and `css` inside each cartridge that has a `client` folder. Compare the new files against the old ones. A different compressor version can change bundle sizes, and a sudden large drop deserves a look, because it can mean part of the code silently stopped being bundled.
 5. **Run unit tests, then smoke tests on a sandbox.** Walk home, PLP, PDP, cart, checkout, and the account pages. Client-side JavaScript is where a half-broken bundle hides.
 6. **Review `package.json` changes.** Check `engines`, major bumps of webpack, Sass, ESLint, and your test runner. Read the release notes for each major.
 7. **Update CI and every developer machine.** A pipeline that still runs Node 14 will happily rebuild the old output over your fix.
 
 ## Where Node Runs in Production: Managed Runtime
 
-For PWA Kit and Storefront Next, the Node version is a deployment property, and Salesforce does enforce it. The [Managed Runtime upgrade guide](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/upgrade-node-version.html) states that you must upgrade to Node.js 20 or higher or you won't be able to deploy. That floor has since moved: per the [Feature Retirement](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html) page, Node 20.x retired on 30 April 2026.
+So what about the one place where Node does face shoppers? For PWA Kit and Storefront Next, the Node version is a deployment property, and Salesforce does enforce it. The [Managed Runtime upgrade guide](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/upgrade-node-version.html) states that you must upgrade to Node.js 20 or higher or you won't be able to deploy. That floor has since moved: per the [Feature Retirement](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html) page, Node 20.x retired on 30 April 2026.
 
-Here is the current picture as of 14 December 2026. "Upstream" in the table means the Node.js project itself, which sets its own end-of-support dates (see the [Node.js release schedule](https://nodejs.org/en/about/releases/)). The 22.x and older rows apply to PWA Kit; Storefront Next only lists 24.x.
+Here is the current picture as of 14 December 2026. "Upstream" in the table means the Node.js project itself, which sets its own end-of-support dates (see the [Node.js release schedule](https://nodejs.org/en/about/releases/)). The 22.x and older rows apply to PWA Kit. Storefront Next's [Node version page](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-node-version.html) lists 24.x only, with an availability date of 9 June 2026. MRT itself gained Node 24 on 12 March 2026, according to the [Managed Runtime release notes](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/about.html), starting with PWA Kit 3.17.0 and 2.11.0. Either way, 24.x is available now. The [Storefront Next migration post](/storefront-next-architecture-and-migration-from-pwa-kit/) covers the runtime deadlines that push teams there.
 
 | Node line | Salesforce (MRT) | Upstream security support |
 | --- | --- | --- |
+| 26.x | Not listed yet | Until 30 April 2029 |
 | 24.x | Recommended | Until 30 April 2028 |
 | 22.x | Deprecated since 1 October 2026, retires 1 June 2027 | Until 30 April 2027 |
 | 20.x | Retired 30 April 2026 | Ended 30 April 2026 |
@@ -132,11 +140,20 @@ Here is the current picture as of 14 December 2026. "Upstream" in the table mean
 
 Notice the gap on Node 22: Salesforce retires it a month after upstream stops issuing security fixes. Salesforce's date decides whether you can deploy. The Node.js date decides whether a fix exists at all. Don't mix them up in an audit.
 
-Node 26 is an LTS line upstream, but the Salesforce tables I read don't list it. Stick with 24.x on MRT until they do.
+Node 26 became the active LTS line upstream in October 2026, but Salesforce doesn't offer it on MRT yet. Stick with 24.x until it does.
 
 ### Setting and Changing the Version
 
-On PWA Kit, the version is set in your project via `ssrParameters.ssrFunctionNodeVersion`, and the documented upgrade flow is: update `package.json`, move to the latest PWA Kit 2.x or 3.x minor (Node 24 needs PWA Kit 3.17.0 or 2.11.0 at least, per the [Managed Runtime release notes](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/about.html); the [PWA compatibility matrix](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/compatibility-matrix.html) helps with the other package versions), set the Node version, reinstall under the new Node locally and in CI, test, push a bundle to a non-production environment, confirm, and then deploy the same bundle to production.
+On PWA Kit, you set the version in your project with `ssrParameters.ssrFunctionNodeVersion`. The upgrade guide's flow, in order:
+
+1. **Upgrade PWA Kit** to the latest 2.x or 3.x minor. Node 24 needs at least 3.17.0 or 2.11.0, and the [PWA compatibility matrix](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/compatibility-matrix.html) helps with the other package versions in `package.json`.
+2. **Set the Node version** in `ssrFunctionNodeVersion`.
+3. **Switch Node locally and in CI**, then reinstall your packages under it.
+4. **Test locally.**
+5. **Push a bundle to a non-production environment** and confirm it works. Pushing uploads a new bundle to MRT, and you can deploy it to a target environment in the same step.
+6. **Deploy that same bundle to production.**
+
+In the PWA Kit retail app template, the setting lives in `config/default.js`, the project's main config file. It's read when the bundle is built, and Managed Runtime uses it for that bundle's server-side rendering. The excerpt shows only the relevant key:
 
 ```js
 // config/default.js (excerpt)
@@ -148,21 +165,21 @@ module.exports = {
 }
 ```
 
-Storefront Next uses the same key name, but I only confirmed that from the `@salesforce/storefront-next-dev` package source, not from a docs page: it sits under `runtime` in `config.server.ts`, and `pnpm sfnext push` defaults it to `24.x`.
+Storefront Next uses the same key, under `runtime.ssrParameters` in `config.server.ts`, as its [project configuration page](https://developer.salesforce.com/docs/commerce/commerce-api/guide/sfnext-project-config.html) shows. `pnpm sfnext push`, the command that uploads a Storefront Next bundle to MRT, falls back to `24.x` when you don't set it. That default comes from the `@salesforce/storefront-next-dev` package source; the docs don't state it.
 
 In Runtime Admin, the Node version belongs to the bundle, not the environment. The **Deployments** tab lists each bundle as `<n> / PWA Kit Bundle / NodeJS 18.x`, with a **Redeploy** button on the deployed one. Environment Settings has no Node field at all.
 
-That has a consequence: redeploying an old bundle keeps that bundle's Node major version. The `b2c` CLI is consistent with that: `b2c mrt bundle deploy` takes a bundle ID to redeploy an existing one, and `--node-version` only applies when it builds a new one. To pick up a different Node line, you push a new bundle.
+That has a consequence: redeploying an old bundle keeps that bundle's Node major version. Salesforce's `b2c` command-line tool behaves the same way. `b2c mrt bundle deploy` takes a bundle ID to redeploy an existing one, and its `--node-version` flag only applies when it builds a new one. To move to a different Node line, you push a new bundle.
 
-### What Is Automatic?
+### What Happens Automatically
 
-The upgrade guides don't mention automatic patching, but the Managed Runtime release notes do. What I can say:
+Short answer: warning emails are automatic, major upgrades are your job, and patch releases within a major have so far been rolled out by Salesforce. Major and patch are separate. You choose the major (`24.x`) per bundle, and Salesforce can swap the patch build underneath it without your bundle changing. The upgrade guides don't mention that patching, but the Managed Runtime release notes do:
 
 - **Emails are automatic.** Notifications for deprecated or end-of-life Node versions are on by default and live under Runtime Admin's account menu, **Account Settings > Email Notifications**, as a toggle called **Node.js End of Life** (next to **Certificate Status** and **x86 Server Architecture End of Life**). Salesforce recommends keeping them on, since opting out "may result in unexpected deployment failures when Node.js versions reach end of life".
 - **Major-version migration is not automatic.** Salesforce's guide says customers control which Node.js version an environment runs, and a sample PWA Kit environment on my org, last deployed in July 2024, still shows a NodeJS 18.x bundle as deployed, well past the September 2025 retirement. Runtime Admin shows no Node warning anywhere on that environment, and the site still answers with an HTTP 200.
-- **Patch releases inside a major have been applied for you.** The Managed Runtime release notes for 4 November 2026 say patched Node.js builds for recent CVEs were rolled out: environments redeployed after 28 October 2026 got the patch immediately, and Salesforce updated all other environments automatically on 30 October 2026. The note covers Node 24 (Storefront Next and PWA Kit) and Node 22 (PWA Kit only), and says patches for further vulnerabilities were still pending a date. Runtime Admin shows only the major per bundle, so it won't tell you the patch level.
+- **Patch releases inside a major have been applied for you.** The Managed Runtime release notes for 4 November 2026 say patched Node.js builds for recent CVEs were rolled out: environments redeployed after 28 October 2026 got the patch immediately, and Salesforce updated all other environments automatically on 30 October 2026. The note covers Node 24 (Storefront Next and PWA Kit) and Node 22 (PWA Kit only), and says patches for further vulnerabilities were still pending a date. It names two earlier CVEs, not the December ones. Runtime Admin shows only the major per bundle, so it won't tell you the patch level.
 
-That doesn't make the redeploy pointless. Environments redeployed after 28 October got the patch before everyone else, and I found no note covering the December 2026 Node.js releases yet. So after a Node security release, I'd still push a fresh bundle and take it through staging to production: it's the same flow as any other release, and you don't have to wait for the platform's rollout to meet your own patching deadline.
+That doesn't make the redeploy pointless. Environments redeployed after 28 October got the patch two days before everyone else, and no release note covers the December 2026 Node.js releases yet. So after a Node security release, I'd still push a fresh bundle and take it through staging to production: it's the same flow as any other release, and you don't have to wait for the platform's rollout to meet your own patching deadline.
 
 {{< img-caption src="runtime-admin-nodejs-end-of-life-notification.png" alt="A screenshot of Runtime Admin Email Notifications with the Node.js End of Life, Certificate Status and x86 toggles enabled" caption="These toggles live on your personal Account Settings page, not on a project or environment." link="runtime-admin-nodejs-end-of-life-notification.png" >}}
 
@@ -172,8 +189,6 @@ That doesn't make the redeploy pointless. Environments redeployed after 28 Octob
 {{< when-published target="/managed-runtime-explained-architecture-deployment-ssr/" >}}
 For the full picture of how a bundle becomes a running environment, see [MRT Explained](/managed-runtime-explained-architecture-deployment-ssr/).
 {{< /when-published >}}
-
-If you're weighing Storefront Next, its [Node version page](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-node-version.html) lists 24.x only. The [Storefront Next migration post](/storefront-next-architecture-and-migration-from-pwa-kit/) covers the runtime deadlines that push teams there. One oddity: that page gives 9 June 2026 as the 24.x availability date, while the PWA Kit and SFRA pages say 12 March 2026. The Managed Runtime release notes back the March date for PWA Kit: an entry dated 12 March 2026 announces Node.js 24 support, starting with PWA Kit 3.17.0 and 2.11.0. I'm quoting the March date for PWA Kit and leaving the June one to Storefront Next, since I can't tell what it marks. The practical answer is the same: 24.x is available now.
 
 ## A Checklist for Security and Compliance Teams
 
