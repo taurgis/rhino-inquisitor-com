@@ -200,6 +200,15 @@ const DOMAIN_RULES = Object.freeze({
     deadMarkers: SALESFORCE_SPA_DEAD_MARKERS
   },
 
+  // --- Other client-rendered SPAs --------------------------------------------
+  // Measured 2026-12-14: www.cve.org answers 200 for every path, including
+  // records that do not exist; the rendered page then reads
+  // "CVE-2099-999999 not found."
+  'www.cve.org': {
+    strategy: 'render',
+    deadMarkers: [/CVE-\d{4}-\d+ not found\./]
+  },
+
   // --- Auth-walled or login-only destinations (cannot verify anonymously) ---
   'account.demandware.com': { strategy: 'skip', reason: 'Account Manager login portal' },
   'admin.us01.dx.commercecloud.salesforce.com': { strategy: 'skip', reason: 'instance login' },

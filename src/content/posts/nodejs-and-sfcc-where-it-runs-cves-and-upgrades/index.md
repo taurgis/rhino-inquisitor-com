@@ -3,7 +3,7 @@ title: "Node.js and SFCC: Where It Runs, and What to Do About CVEs"
 description: >-
   Node isn't in the SFCC runtime. Learn where it does run, how to triage a Node CVE for SFRA and MRT, and what to test before you upgrade.
 date: "2026-12-14T09:36:00.000Z"
-lastmod: "2026-12-14T09:36:00.000Z"
+lastmod: "2026-12-14T13:30:00.000Z"
 url: "/nodejs-and-sfcc-where-it-runs-cves-and-upgrades/"
 draft: false
 heroImage: "nodejs-and-sfcc-where-it-runs-cves-and-upgrades-hero.jpg"
@@ -64,6 +64,8 @@ The dotted line is SCAPI (the Salesforce Commerce API). A headless storefront on
 - **Managed Runtime:** PWA Kit and Storefront Next execute server-side rendering (SSR, where a server builds the page HTML before sending it to the browser) on Node. You deploy your code there as a bundle, the built package of your storefront that MRT runs. This is the one place where Salesforce runs Node in front of shoppers for you.
 - **Anything else you built:** a Node microservice, a middleware, a serverless function. That's your own infrastructure, and your own patching duty.
 
+One case blurs the line. A [hybrid storefront](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-hybrid.html) routes some pages to Storefront Next on MRT and the rest to SFRA, often during a phased move to headless. If your shop runs that way, the Managed Runtime bullet applies to you, even if everyone still calls it an SFRA project.
+
 On the sandbox, the active SFRA code version (an 8.0.0 build) proves the first point nicely. A search in the code version's File Filter for `node_modules` or `webpack*` returns "No files could be found." The only `package.json` is a 31-byte file inside `app_storefront_base`, SFRA's base cartridge. It holds a single `hooks` entry pointing at `./hooks.json`, which is how a cartridge registers its hooks with B2C Commerce. There's no room in 31 bytes for a dependency list, and npm never reads that file.
 
 {{< img-caption src="code-version-file-filter-no-node-modules.png" alt="A screenshot of a code version summary in Business Manager where a File Filter search for node_modules finds no files" caption="The active code version weighs 11.60 MB without a single node_modules folder in it." link="code-version-file-filter-no-node-modules.png" >}}
@@ -115,7 +117,7 @@ The SFRA side of this has its own history. Until SFRA 7.0.0, the README recommen
 
 Since the original question was about SFRA 6.3.0, I went through the tags. Its `package.json` declares `"node": ">=4.0"`, which tells you nothing, and its README still says SFRA was tested with Node 12.21.0. The good news is that 6.3.0 already compiles with `sass` instead of `node-sass`. What's left is webpack 4, which `sgmf-scripts` 2.4.2 depends on, and that's the part that needs the OpenSSL workaround from the Node 18 post. SFRA 7.0.0 changed the README to Node 18.19, and 7.1.0 set `engines` to `>=18.0.0` and moved to `sgmf-scripts` 3.1.0 with webpack 5. If an SFRA upgrade is on the table anyway, doing it together with the Node upgrade is the cleaner route.
 
-What I'd add is the order of operations. Salesforce doesn't prescribe one, so this is my own. LTS (long-term support) lines are the Node versions that typically get critical bug fixes, security fixes included, for about 30 months in total. From Node 14, I'd go in two hops: first to 18, the version Salesforce tests SFRA with, then to 24. A single jump can work, but two hops isolate failures. If the build breaks, you know which step broke it. Run the list below once per hop.
+What I'd add is the order of operations. Salesforce doesn't prescribe one, so this is my own. LTS (long-term support) lines are the Node versions that get critical bug fixes, security fixes included, for 30 months after they enter LTS, which comes to about 36 months from first release to end of life. From Node 14, I'd go in two hops: first to 18, the version Salesforce tests SFRA with, then to 24. A single jump can work, but two hops isolate failures. If the build breaks, you know which step broke it. Run the list below once per hop.
 
 1. **Pin the starting point.** Record `node --version`, `npm --version`, and commit your `package-lock.json`. A reproducible baseline beats a clever fix.
 2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain native modules, compiled code built for one Node version. Packages built on Node-API, Node's stable interface for compiled extensions, survive the switch. The rest need a fresh install, and stale binaries from the old version cause the weirdest errors.
@@ -142,7 +144,7 @@ Here is the current picture as of 14 December 2026. "Upstream" in the table mean
 
 Notice the gap on Node 22: Salesforce retires it a month after upstream stops issuing security fixes. Salesforce's date decides whether you can deploy. The Node.js date decides whether a fix exists at all. Don't mix them up in an audit.
 
-Node 26 became the active LTS line upstream in October 2026, but Salesforce doesn't offer it on MRT yet. Stick with 24.x until it does.
+Node 26 became the active LTS line upstream in October 2026, but Salesforce doesn't offer it on MRT yet. Stick with 24.x until it does. From Node 27 on, the Node.js project [ships one major release a year](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) and every release becomes LTS, so expect one new row here each year.
 
 ### Setting and Changing the Version
 
@@ -167,7 +169,7 @@ module.exports = {
 }
 ```
 
-Storefront Next uses the same key, under `runtime.ssrParameters` in `config.server.ts`, as its [project configuration page](https://developer.salesforce.com/docs/commerce/commerce-api/guide/sfnext-project-config.html) shows. `pnpm sfnext push`, the command that uploads a Storefront Next bundle to MRT, falls back to `24.x` when you don't set it. That default comes from the `@salesforce/storefront-next-dev` package source; the docs don't state it.
+Storefront Next uses the same key, under `runtime.ssrParameters` in `config.server.ts`, as its [project configuration page](https://developer.salesforce.com/docs/commerce/commerce-api/guide/sfnext-project-config.html) shows. `pnpm sfnext push`, the command that uploads a Storefront Next bundle to MRT, falls back to `24.x` when you don't set it. Run `pnpm build` before it: the [CLI reference](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-cli.html) says push packages your existing production build. That default comes from the `@salesforce/storefront-next-dev` package source; the docs don't state it.
 
 In Runtime Admin, the Node version belongs to the bundle, not the environment. The **Deployments** tab lists each bundle as `<n> / PWA Kit Bundle / NodeJS 18.x`, with a **Redeploy** button on the deployed one. Environment Settings has no Node field at all.
 
@@ -179,9 +181,9 @@ Short answer: warning emails are automatic, major upgrades are your job, and pat
 
 - **Emails are automatic.** Notifications for deprecated or end-of-life Node versions are on by default and live under Runtime Admin's account menu, **Account Settings > Email Notifications**, as a toggle called **Node.js End of Life** (next to **Certificate Status** and **x86 Server Architecture End of Life**). Salesforce recommends keeping them on, since opting out "may result in unexpected deployment failures when Node.js versions reach end of life".
 - **Major-version migration is not automatic.** Salesforce's guide says customers control which Node.js version an environment runs, and a sample PWA Kit environment on my org, last deployed in July 2024, still shows a NodeJS 18.x bundle as deployed, well past the September 2025 retirement. Runtime Admin shows no Node warning anywhere on that environment, and the site still answers with an HTTP 200.
-- **Patch releases inside a major have been applied for you.** The Managed Runtime release notes for 4 November 2026 say patched Node.js builds for recent CVEs were rolled out: environments redeployed after 28 October 2026 got the patch immediately, and Salesforce updated all other environments automatically on 30 October 2026. The note covers Node 24 (Storefront Next and PWA Kit) and Node 22 (PWA Kit only), and says patches for further vulnerabilities were still pending a date. It names two earlier CVEs, not the December ones. Runtime Admin shows only the major per bundle, so it won't tell you the patch level.
+- **Patch releases inside a major have been applied for you.** The Managed Runtime release notes for 4 November 2026 say patched Node.js builds for recent CVEs were rolled out: environments redeployed after 28 October 2026 got the patch immediately, and Salesforce updated all other environments automatically on 30 October 2026. The note covers Node 24 (Storefront Next and PWA Kit) and Node 22 (PWA Kit only), and says patches for further vulnerabilities were still pending a date. It names two earlier CVEs, not the December ones. The first, CVE-2026-111497 (Node2Shell), is a flaw in the Brotli decoder bundled with Node that [CISA lists as actively exploited](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). The second, CVE-2026-119443, is an Erlang/OTP bug according to [its CVE record](https://www.cve.org/CVERecord?id=CVE-2026-119443), not a Node one, so don't copy that ID into a Node ticket. Runtime Admin shows only the major per bundle, so it won't tell you the patch level.
 
-That doesn't make the redeploy pointless. Environments redeployed after 28 October got the patch two days before everyone else, and no release note covers the December 2026 Node.js releases yet. So after a Node security release, I'd still push a fresh bundle and take it through staging to production: it's the same flow as any other release, and you don't have to wait for the platform's rollout to meet your own patching deadline.
+That doesn't make the redeploy pointless, but it changes what a redeploy can do. The release note doesn't spell out the mechanism. My reading of it is that a redeploy picks up whatever patched build Salesforce has already made available: environments redeployed after 28 October got the patch two days before the automatic update, and a bundle pushed before that date would have kept the old build. You can't get ahead of Salesforce, and Salesforce doesn't publish a patch deadline. For Node2Shell, the gap between the Node.js fix on 21 October and the patched MRT build on 28 October was a week. No release note covers the December 2026 Node.js releases yet. So after a Node security release, watch the [Managed Runtime release notes](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-release-notes.html). Once a patch is announced, push a fresh bundle and take it through staging to production rather than waiting for the automatic rollout.
 
 {{< img-caption src="runtime-admin-nodejs-end-of-life-notification.png" alt="A screenshot of Runtime Admin Email Notifications with the Node.js End of Life, Certificate Status and x86 toggles enabled" caption="These toggles live on your personal Account Settings page, not on a project or environment." link="runtime-admin-nodejs-end-of-life-notification.png" >}}
 
@@ -208,7 +210,7 @@ Hand this to whoever sends the scanner report. Keep a dated copy in the ticket.
 6. **Check support dates.** Use both the Salesforce date (deploy ability) and the upstream date (security fixes).
 7. **Patch or document.** Upgrade where exposed or required by policy, and write down the reasoning where not.
 8. **Test.** Build, regression, and smoke tests on a sandbox, then staging for MRT, before production.
-9. **Redeploy.** On MRT, push a new bundle and deploy it through staging to production, even though Salesforce may patch environments itself.
+9. **Redeploy.** On MRT, once the Managed Runtime release notes announce a patched Node build, push a new bundle and deploy it through staging to production instead of waiting for the automatic update. Record the date of both events.
 10. **Keep notifications on.** Ask everyone on the project to leave **Node.js End of Life** enabled in their own Runtime Admin Account Settings. It's a per-user toggle; the project's **Notifications** tab only covers deploy emails.
 
 Node CVEs will keep arriving several times a year. The support table is the part of this post that ages, so check its dates against the sources when the next LTS line lands. The question you ask of each advisory doesn't change: which of your Node processes does the vulnerable code path actually touch?
