@@ -19,7 +19,7 @@ tags:
   - managed runtime
 author: "Thomas Theunen"
 takeaways:
-  - "Explains that Node.js never runs on the B2C Commerce instance and only matters for SFRA builds, tooling, and Managed Runtime storefronts"
+  - "Explains that Node.js never runs on the B2C Commerce instance and matters mainly for SFRA builds, tooling, Managed Runtime storefronts, and any Node services you run yourself"
   - "Shows how to read a Node CVE advisory against build-only tooling, shipped front-end packages, and MRT bundles"
   - "Provides an upgrade path from old Node versions and a checklist security and compliance teams can reuse"
 ---
@@ -29,27 +29,21 @@ I've seen some version of that conversation after almost every Node security rel
 
 Correct, but not the whole story. So let's draw the full picture, because a few places do matter. And no, you don't need to panic.
 
-A few terms first, since they come back throughout:
-
-- **SFRA** (Storefront Reference Architecture) is Salesforce's server-rendered reference storefront for B2C Commerce.
-- **CVE** (Common Vulnerabilities and Exposures) is the public ID for a known security flaw, such as the ones in a Node.js security release. Scanners flag a project when a version it uses appears in one.
-- **Managed Runtime (MRT)** is Salesforce's hosting service for headless storefronts, built with **PWA Kit** or **Storefront Next**. Its admin dashboard is **Runtime Admin**.
-
 ## Node Is Not in the Runtime
 
-Server-side JavaScript on a B2C Commerce instance does not run on Node. Salesforce's [Understanding Server-Side JavaScript](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/understandingserversidejavascript.html) page describes scripts living as `.ds` files in cartridges and being interpreted by the application server, but it never names the engine. The engine is Rhino, a JavaScript engine written in Java by Mozilla, running inside a Java Virtual Machine (JVM). In practice, Node's built-in modules (such as `fs` or `http`) don't exist in your controllers, and neither do npm packages that depend on them.
+Server-side JavaScript on a B2C Commerce instance does not run on Node. Your code lives in cartridges, the folders of controllers, scripts, and templates you upload to an instance. Salesforce's [Understanding Server-Side JavaScript](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/understandingserversidejavascript.html) page describes those scripts as `.ds` files (SFRA, the Storefront Reference Architecture, uses plain `.js`) that the application server interprets, but it never names the engine. Salesforce's [Script Programming](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/demandwarejavascript.html) guide does: the engine is Mozilla Rhino, a JavaScript engine written in Java, running inside a Java Virtual Machine (JVM). In practice, Node's built-in modules (such as `fs` or `http`) don't exist in your controllers, and neither do npm packages that depend on them.
 
-I checked that on a sandbox rather than trusting memory. The instance error logs carry stack frames such as `script3.org.mozilla.javascript.EcmaError`, followed by `ScriptRuntime` and `Interpreter.interpretLoop`, with Tomcat (a Java web server) frames underneath. Even `require()` in your SFRA controllers is Rhino's CommonJS loader (`mozilla.javascript.commonjs.module.Require`), not Node's module system. Across three recent error log files, there were zero mentions of Node.
+You can see it on any sandbox, the development instances you build and test on. The error logs carry stack frames such as `script3.org.mozilla.javascript.EcmaError`, followed by `ScriptRuntime` and `Interpreter.interpretLoop`, with Tomcat (a Java web server) frames underneath. Even `require()` in your SFRA controllers is Rhino's CommonJS loader (`mozilla.javascript.commonjs.module.Require`), not Node's module system. Across every error, custom error, and job log on my sandbox, "Node.js" didn't appear once. The only hits for plain "node" were unrelated: `user-agent: node` headers from Node-based tools calling the instance, and Business Manager's own template and pipeline code.
 
-The platform doesn't version this by Node release either. Business Manager's footer on my sandbox reads `Version: 27.1 | Mode: 22.7`, and under **Administration > Site Development > Code Deployment** every code version shows a Compatibility Mode of `22.7 *`. Compatibility Mode is the platform API release your code is run against. It is a B2C Commerce version number, not a Node one. The asterisk means no mode was assigned explicitly, so the version follows the currently active mode.
+The platform doesn't version this by Node release either. Business Manager, the instance's admin back office, shows `27.1 | Mode: 22.7` in its footer on my sandbox. Under **Administration > Site Development > Code Deployment**, every code version (a named set of uploaded cartridges, of which one is active at a time) shows a Compatibility Mode of `22.7 *`. Compatibility Mode is the platform API release your code is run against. It is a B2C Commerce version number, not a Node one. The asterisk means no mode was assigned explicitly, so the version follows the currently active mode.
 
 {{< img-caption src="code-deployment-compatibility-mode.png" alt="A screenshot of the Business Manager Code Deployment page listing three code versions, each with Compatibility Mode 22.7 *" caption="The release and mode sit in the navigation footer. Nothing on the page mentions Node." link="code-deployment-compatibility-mode.png" >}}
 
-There is no Node setting anywhere in Business Manager. The only Managed Runtime entry point is the App Launcher, under **Other Apps**, where **Runtime Admin** opens in a new window. That separation is the point: the platform that serves SFRA pages and the platform that runs Node are separate products, with separate admin tools and separate patching.
+So where do you set the Node version? Not in Business Manager. Node belongs to a different product: Managed Runtime (MRT), Salesforce's hosting for headless storefronts built with PWA Kit or Storefront Next. Its dashboard, **Runtime Admin**, sits in the App Launcher under **Other Apps** and opens in a new window. Newer instances also have **Administration > Sites > Storefronts**, where you can start a Storefront Next storefront with its own Managed Runtime project (the MRT container for that storefront's environments), or link an existing one. My sandbox had no storefronts there, so I can't tell you whether a storefront's detail page shows a Node version. Linked or not, the instance that serves your SFRA pages and the platform that runs Node ship separately, with their own releases, admin tools, and patching.
 
-## So Where Does Node Actually Run?
+## So Where Does Node Actually Run
 
-Three places, and only one of them is production.
+Three places, and only one of them is a production Node runtime that Salesforce hosts for you. In the diagram, Node does its work on your machine and in CI, and only its static output travels to the instance inside a cartridge upload. Managed Runtime is the separate box on the right, where Node renders pages for shoppers.
 
 ```mermaid
 flowchart LR
@@ -61,20 +55,20 @@ flowchart LR
     subgraph "Managed Runtime"
         E["PWA Kit or Storefront Next bundle"] --> F["Node.js SSR runtime"]
     end
-    D -. "SCAPI" .-> F
+    F -. "SCAPI" .-> D
 ```
 
 The dotted line is SCAPI (the Salesforce Commerce API). A headless storefront on MRT calls it to fetch products, baskets, and other data from the B2C instance.
 
-- **Developer machines and CI:** SFRA's front-end build (webpack bundles your JavaScript into one file, Sass compiles stylesheets into CSS, and minification shrinks both) plus linting and test runners. This is where the Node version in your `package.json` matters.
-- **Managed Runtime:** PWA Kit and Storefront Next execute server-side rendering (SSR, where a server builds the page HTML before sending it to the browser) on Node. You deploy your code there as a bundle, the built package of your storefront that MRT runs. This is the one place where Node serves shoppers.
+- **Developer machines and CI:** SFRA's front-end build (webpack bundles your JavaScript into a main bundle plus one per page type, Sass compiles stylesheets into CSS, and minification shrinks both) plus linting and test runners. This is where the Node version in your `package.json` matters.
+- **Managed Runtime:** PWA Kit and Storefront Next execute server-side rendering (SSR, where a server builds the page HTML before sending it to the browser) on Node. You deploy your code there as a bundle, the built package of your storefront that MRT runs. This is the one place where Salesforce runs Node in front of shoppers for you.
 - **Anything else you built:** a Node microservice, a middleware, a serverless function. That's your own infrastructure, and your own patching duty.
 
-On the sandbox, the active SFRA code version (an 8.0.0 build) proves the first point nicely. A search in the code version's File Filter for `node_modules` or `webpack*` returns "No files could be found." The only `package.json` is the 31-byte one inside `app_storefront_base`, containing just `{ "hooks": "./hooks.json" }`. That's the hook registration, not the npm manifest.
+On the sandbox, the active SFRA code version (an 8.0.0 build) proves the first point nicely. A search in the code version's File Filter for `node_modules` or `webpack*` returns "No files could be found." The only `package.json` is a 31-byte file inside `app_storefront_base`, SFRA's base cartridge. It holds a single `hooks` entry pointing at `./hooks.json`, which is how a cartridge registers its hooks with B2C Commerce. There's no room in 31 bytes for a dependency list, and npm never reads that file.
 
 {{< img-caption src="code-version-file-filter-no-node-modules.png" alt="A screenshot of a code version summary in Business Manager where a File Filter search for node_modules finds no files" caption="The active code version weighs 11.60 MB without a single node_modules folder in it." link="code-version-file-filter-no-node-modules.png" >}}
 
-What does reach the instance is the build output: `static/default/js/main.js` (webpack-compressed, about 218 KB here) and `static/default/css/global.css`. The raw `client/default` sources are uploaded too, but the server never compiles them.
+What should reach the instance is the build output: `static/default/js/main.js`, a bundle per page type (`cart.js`, `checkout.js`, `productDetail.js` and friends), and `static/default/css/global.css`. An older SFRA code version on the same sandbox has them, with `main.js` at about 218 KB. The active one doesn't, and that makes it a handy example of a skipped build. It was uploaded with only the raw `client/default` sources, so the storefront's requests for `main.js` and `global.css` come back 404 and the pages render without their scripts and styles. The instance never compiles those sources for you. The Node build has to run before the upload, or the shopper gets a broken page.
 
 > [!NOTE]
 > This is one instance's deployed state, not a platform rule. A team can upload `node_modules` by mistake. It still would not make Node run, but it would bloat the code version.
@@ -83,17 +77,17 @@ What does reach the instance is the build output: `static/default/js/main.js` (w
 
 Take the Node.js December 2026 security releases as an example. The [official advisory](https://nodejs.org/blog/vulnerability/december-2026-security-releases) covers the 22.x, 24.x, and 26.x lines. The high-severity issues include an HTTP/2 use-after-free (a memory-handling bug) that lets a remote client crash a server, a TLS client-certificate flag that isn't reset on renegotiation, incomplete hostname verification for bracketed IPv6 addresses, and a PEM key with certain headers that blocks the event loop reading standard input.
 
-Read those again. Every one describes a Node process that is a server, a TLS endpoint, or a consumer of key material from outside. webpack compiling your Sass on a laptop is none of those. (I'd check each CVE identifier against the advisory or NVD before pasting it into a compliance ticket; I'm deliberately not repeating them here.)
+Read those again. Every one describes a Node process that is a server, a TLS client or server, or a consumer of key material from outside. webpack compiling your Sass on a laptop is none of those. (I'd check each CVE identifier against the advisory or NVD before pasting it into a compliance ticket; I'm deliberately not repeating them here.)
 
 So the question for every advisory is the same: which of my Node processes does the vulnerable code path touch?
 
 ```mermaid
 flowchart TD
-    Start["New Node.js advisory"] --> Q1{"Does the affected line\nmatch a Node version you run?"}
+    Start["New Node.js advisory"] --> Q1{"Is a Node version you run affected?\n(end-of-life lines always are)"}
     Q1 -- No --> A1["Record it and move on"]
     Q1 -- Yes --> Q2{"Is that Node a build or\ndev tool only?"}
     Q2 -- Yes --> Q3{"Does policy require patching\nregardless of exposure?"}
-    Q3 -- Yes --> A2["Schedule the patch with the next maintenance window"]
+    Q3 -- Yes --> A2["Schedule the patch in the next maintenance window"]
     Q3 -- No --> A3["Document why it is not exploitable"]
     Q2 -- No --> Q4{"Is it Managed Runtime or\nyour own Node service?"}
     Q4 -- Managed Runtime --> A4["Check the bundle's Node line,\nredeploy a new bundle if needed"]
@@ -102,20 +96,20 @@ flowchart TD
 
 Three things still deserve attention even when the answer is "build tool only".
 
-- **Packages that ship with cartridges.** Third-party npm code doesn't stop at the build. On the sandbox, `main.js.LICENSE.txt` (webpack's extracted licence banner) says the bundle contains jQuery 3.7.1, and `client/default/js/thirdParty` ships a Bootstrap build. A CVE in jQuery or Bootstrap reaches shoppers' browsers even though Node never runs on the server. That's a front-end dependency problem, and `npm audit` (which checks the packages in your lock file against known advisories) is the right tool for it, not a Node upgrade.
-- **Supply-chain risk in the build itself.** A compromised package runs on your CI with your credentials, whatever the Node version. I covered that angle in [When the Attacker Reads the Docs](/when-the-attacker-reads-the-docs-ai-and-framework-exploits/).
+- **Packages that ship with cartridges.** Third-party npm code doesn't stop at the build. On the sandbox, `main.js.LICENSE.txt` (webpack's extracted licence banner) says the bundle contains jQuery 3.7.1, and `client/default/js/thirdParty/bootstrap-v5.js` imports Bootstrap 5's modules straight from the npm package (`bootstrap/js/src/...`). A CVE in jQuery or Bootstrap reaches shoppers' browsers even though Node never runs on the server. That code runs in the browser, so the fix is updating the package and rebuilding, whichever Node version does the build. `npm audit`, which checks the packages in your lock file against known advisories, finds these. A Node upgrade won't.
+- **Supply-chain risk in the build itself.** A compromised package can run on your CI with your credentials, whatever the Node version. I covered that angle in [When the Attacker Reads the Docs](/when-the-attacker-reads-the-docs-ai-and-framework-exploits/).
 - **Compliance teams that patch anyway.** Some policies say "no end-of-life software anywhere", and Node 14 fails that on a laptop as well as on a server. It is not a technical risk argument, but it's a legitimate one. Argue it on the policy, not on the CVE.
 
 ## Upgrading an Older SFRA Project
 
-The SFRA side of this has its own history. The SFRA README originally recommended Node 12.21.0, and the old toolchain (node-sass, webpack 3 or 4) fights newer Node majors. I covered the mechanics in [Using Node 18 with SFRA](/how-to-use-node-18-with-sfra/), including the removal of `node-sass` in SFRA 6.2.0 and the OpenSSL legacy-provider workaround older webpack setups need. I won't repeat those steps here.
+The SFRA side of this has its own history. At one point the SFRA README recommended Node 12.21.0 (a February 2021 release), and the old toolchain (node-sass, webpack 4 via older `sgmf-scripts` releases) fights newer Node majors. I covered the mechanics in [Using Node 18 with SFRA](/how-to-use-node-18-with-sfra/), including the removal of `node-sass` in SFRA 6.2.0 and the OpenSSL legacy-provider workaround older webpack setups need. I won't repeat those steps here. Salesforce's own [Get Started with SFRA](https://developer.salesforce.com/docs/commerce/sfra/guide/b2c-build-sfra.html) page names Node 18 as the version tested with SFRA, so treat anything newer as your own verification job.
 
-Since the original question was about SFRA 6.3.0: I haven't verified what Node versions its `package.json` declares, so check the `engines` field in the repository before you quote one.
+Since the original question was about SFRA 6.3.0: I haven't checked what Node versions its `package.json` declares, so look at the `engines` field in that release before you quote one.
 
-What I'd add is the order of operations, which is my own opinion and not Salesforce guidance. LTS (long-term support) lines are the Node versions the project supports with security fixes for an extended period. Moving from Node 14 to a current LTS in a single jump is possible. Moving in two hops (14 to 18 or 20, then to 22 or 24) isolates failures: if the build breaks, you know which step broke it.
+What I'd add is the order of operations, which is my own opinion and not Salesforce guidance. LTS (long-term support) lines are the Node versions that typically get critical bug fixes, security fixes included, for about 30 months in total. Moving from Node 14 to a current LTS in a single jump is possible. Moving in two hops (14 to 18, then to 24) isolates failures: if the build breaks, you know which step broke it.
 
 1. **Pin the starting point.** Record `node --version`, `npm --version`, and commit your `package-lock.json`. A reproducible baseline beats a clever fix.
-2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain compiled code (native modules) built for one specific Node version, and stale binaries from the old version cause the weirdest errors.
+2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain compiled code (native modules) built against a specific Node version (unless they use Node-API), and stale binaries from the old version cause the weirdest errors.
 3. **Run the build scripts your project defines.** SFRA ships compile scripts for JavaScript and Sass in `package.json`; run all of them, plus the font and linting scripts if you use them.
 4. **Diff the output.** Compare the new `static/default/js` and `css` bundles against the old ones. A different compressor version can change bundle sizes, and a sudden large drop deserves a look, because it can mean part of the code silently stopped being bundled.
 5. **Run unit tests, then smoke tests on a sandbox.** Walk home, PLP, PDP, cart, checkout, and the account pages. Client-side JavaScript is where a half-broken bundle hides.
@@ -126,7 +120,7 @@ What I'd add is the order of operations, which is my own opinion and not Salesfo
 
 For PWA Kit and Storefront Next, the Node version is a deployment property, and Salesforce does enforce it. The [Managed Runtime upgrade guide](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/upgrade-node-version.html) states that you must upgrade to Node.js 20 or higher or you won't be able to deploy. That floor has since moved: per the [Feature Retirement](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html) page, Node 20.x retired on 30 April 2026.
 
-Here is the current picture as of 14 December 2026. "Upstream" in the table means the Node.js project itself, which sets its own end-of-support dates.
+Here is the current picture as of 14 December 2026. "Upstream" in the table means the Node.js project itself, which sets its own end-of-support dates (see the [Node.js release schedule](https://nodejs.org/en/about/releases/)). The 22.x and older rows apply to PWA Kit; Storefront Next only lists 24.x.
 
 | Node line | Salesforce (MRT) | Upstream security support |
 | --- | --- | --- |
@@ -142,7 +136,7 @@ Node 26 is an LTS line upstream, but the Salesforce tables I read don't list it.
 
 ### Setting and Changing the Version
 
-The version is set in your project via `ssrParameters.ssrFunctionNodeVersion`, and the documented upgrade flow is: update `package.json`, move to the latest PWA Kit 2.x or 3.x minor (check the [PWA compatibility matrix](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/compatibility-matrix.html) first), set the Node version, reinstall under the new Node locally and in CI, test, push a bundle to a non-production environment, confirm, and then deploy the same bundle to production.
+On PWA Kit, the version is set in your project via `ssrParameters.ssrFunctionNodeVersion`, and the documented upgrade flow is: update `package.json`, move to the latest PWA Kit 2.x or 3.x minor (Node 24 needs PWA Kit 3.17.0 or 2.11.0 at least, per the [Managed Runtime release notes](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/about.html); the [PWA compatibility matrix](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/compatibility-matrix.html) helps with the other package versions), set the Node version, reinstall under the new Node locally and in CI, test, push a bundle to a non-production environment, confirm, and then deploy the same bundle to production.
 
 ```js
 // config/default.js (excerpt)
@@ -154,36 +148,32 @@ module.exports = {
 }
 ```
 
+Storefront Next uses the same key name, but I only confirmed that from the `@salesforce/storefront-next-dev` package source, not from a docs page: it sits under `runtime` in `config.server.ts`, and `pnpm sfnext push` defaults it to `24.x`.
+
 In Runtime Admin, the Node version belongs to the bundle, not the environment. The **Deployments** tab lists each bundle as `<n> / PWA Kit Bundle / NodeJS 18.x`, with a **Redeploy** button on the deployed one. Environment Settings has no Node field at all.
 
-That has a consequence worth stating plainly: redeploying an old bundle keeps that bundle's Node version. The `b2c` CLI says the same thing: `b2c mrt bundle deploy` takes a bundle ID to redeploy an existing one, and `--node-version` only applies when it builds a new one. To pick up a different Node line, you push a new bundle.
+That has a consequence: redeploying an old bundle keeps that bundle's Node major version. The `b2c` CLI is consistent with that: `b2c mrt bundle deploy` takes a bundle ID to redeploy an existing one, and `--node-version` only applies when it builds a new one. To pick up a different Node line, you push a new bundle.
 
 ### What Is Automatic?
 
-I'd love to give you a tidy answer on automatic patching, but the official pages I read don't give one. What I can say:
+The upgrade guides don't mention automatic patching, but the Managed Runtime release notes do. What I can say:
 
 - **Emails are automatic.** Notifications for deprecated or end-of-life Node versions are on by default and live under Runtime Admin's account menu, **Account Settings > Email Notifications**, as a toggle called **Node.js End of Life** (next to **Certificate Status** and **x86 Server Architecture End of Life**). Salesforce recommends keeping them on, since opting out "may result in unexpected deployment failures when Node.js versions reach end of life".
-- **Major-version migration is not automatic.** A sample PWA Kit environment on my org, last deployed in July 2024, still shows a NodeJS 18.x bundle as deployed, well past the September 2025 retirement.
-- **Patch releases inside a major are unverified.** Runtime Admin shows only the major per bundle. Whether a 22.x or 24.x security patch reaches an existing deployment without a redeploy isn't something I could confirm.
+- **Major-version migration is not automatic.** Salesforce's guide says customers control which Node.js version an environment runs, and a sample PWA Kit environment on my org, last deployed in July 2024, still shows a NodeJS 18.x bundle as deployed, well past the September 2025 retirement. Runtime Admin shows no Node warning anywhere on that environment, and the site still answers with an HTTP 200.
+- **Patch releases inside a major have been applied for you.** The Managed Runtime release notes for 4 November 2026 say patched Node.js builds for recent CVEs were rolled out: environments redeployed after 28 October 2026 got the patch immediately, and Salesforce updated all other environments automatically on 30 October 2026. The note covers Node 24 (Storefront Next and PWA Kit) and Node 22 (PWA Kit only), and says patches for further vulnerabilities were still pending a date. Runtime Admin shows only the major per bundle, so it won't tell you the patch level.
 
-<!-- TODO: confirm with Salesforce or the MRT release notes whether Node patch releases within a major are applied to existing deployments without a redeploy -->
-
-Until that's confirmed, the safe operating assumption is the boring one: after a Node security release, push a fresh bundle and deploy it through staging to production. It's the same flow as any other release, so it costs one deployment and leaves nothing to second-guess.
+That doesn't make the redeploy pointless. Environments redeployed after 28 October got the patch before everyone else, and I found no note covering the December 2026 Node.js releases yet. So after a Node security release, I'd still push a fresh bundle and take it through staging to production: it's the same flow as any other release, and you don't have to wait for the platform's rollout to meet your own patching deadline.
 
 {{< img-caption src="runtime-admin-nodejs-end-of-life-notification.png" alt="A screenshot of Runtime Admin Email Notifications with the Node.js End of Life, Certificate Status and x86 toggles enabled" caption="These toggles live on your personal Account Settings page, not on a project or environment." link="runtime-admin-nodejs-end-of-life-notification.png" >}}
 
 > [!WARNING]
-> The x86 server architecture retires on 31 January 2027 as well. An environment still on x86 shows a banner in Environment Settings, and the switch to ARM is done in Runtime Admin. Treat it as part of the same maintenance window.
+> The x86 server architecture retires on 31 January 2027 as well. An environment still on x86 shows a banner in Environment Settings, and the switch to ARM is done in Runtime Admin (the change triggers a redeploy). Treat it as part of the same maintenance window.
 
 {{< when-published target="/managed-runtime-explained-architecture-deployment-ssr/" >}}
 For the full picture of how a bundle becomes a running environment, see [MRT Explained](/managed-runtime-explained-architecture-deployment-ssr/).
 {{< /when-published >}}
 
-If you're weighing Storefront Next, its [Node version page](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-node-version.html) lists 24.x only. The [Storefront Next migration post](/storefront-next-architecture-and-migration-from-pwa-kit/) covers the runtime deadlines that push teams there. One oddity: that page gives 9 June 2026 as the 24.x availability date, while the PWA Kit and SFRA pages say 12 March 2026.
-
-<!-- TODO: resolve the 24.x availability date conflict between the Storefront Next page (9 June 2026) and the PWA Kit/SFRA pages (12 March 2026) -->
-
-I'm not quoting either date as fact. The practical answer is the same: 24.x is available now.
+If you're weighing Storefront Next, its [Node version page](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-mrt-node-version.html) lists 24.x only. The [Storefront Next migration post](/storefront-next-architecture-and-migration-from-pwa-kit/) covers the runtime deadlines that push teams there. One oddity: that page gives 9 June 2026 as the 24.x availability date, while the PWA Kit and SFRA pages say 12 March 2026. The Managed Runtime release notes back the March date for PWA Kit: an entry dated 12 March 2026 announces Node.js 24 support, starting with PWA Kit 3.17.0 and 2.11.0. I'm quoting the March date for PWA Kit and leaving the June one to Storefront Next, since I can't tell what it marks. The practical answer is the same: 24.x is available now.
 
 ## A Checklist for Security and Compliance Teams
 
@@ -192,12 +182,12 @@ Hand this to whoever sends the scanner report. Keep a dated copy in the ticket.
 1. **Inventory.** List every place Node runs: developer laptops, CI runners, MRT environments, and any custom services.
 2. **Record versions.** Note the Node major in each place, and for MRT, the Node version of the deployed bundle in Runtime Admin.
 3. **Map the advisory.** Does the affected line match? Does the vulnerable component (HTTP/2, TLS, a crypto API) run in that process?
-4. **Classify exposure.** Build-only, shopper-facing on MRT, or your own service. Build-only with no outside input is documented, not panicked over.
+4. **Classify exposure.** Build-only, shopper-facing on MRT, or your own service. A build-only process that never handles outside input (no incoming requests, no third-party key material) takes the "Document why it is not exploitable" branch of the flowchart: record the advisory, the Node process, and why the vulnerable code path isn't reached.
 5. **Audit shipped packages.** Run `npm audit` on the front-end dependencies that end up in `static/`, such as jQuery and Bootstrap, and on anything bundled into cartridges.
 6. **Check support dates.** Use both the Salesforce date (deploy ability) and the upstream date (security fixes).
 7. **Patch or document.** Upgrade where exposed or required by policy, and write down the reasoning where not.
 8. **Test.** Build, regression, and smoke tests on a sandbox, then staging for MRT, before production.
-9. **Redeploy.** On MRT, push a new bundle and promote it.
-10. **Keep notifications on.** Leave **Node.js End of Life** enabled for the team.
+9. **Redeploy.** On MRT, push a new bundle and deploy it through staging to production, even though Salesforce may patch environments itself.
+10. **Keep notifications on.** Ask everyone on the project to leave **Node.js End of Life** enabled in their own Runtime Admin Account Settings. It's a per-user toggle; the project's **Notifications** tab only covers deploy emails.
 
-Node CVEs will keep arriving several times a year, so bookmark the dates above and refresh the table when the next LTS lands. When the next advisory arrives, you'll know which tray it goes in.
+Node CVEs will keep arriving several times a year. The support table is the part of this post that ages, so check its dates against the sources when the next LTS line lands. The question you ask of each advisory doesn't change: which of your Node processes does the vulnerable code path actually touch?
