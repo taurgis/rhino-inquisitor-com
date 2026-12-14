@@ -23,7 +23,7 @@ takeaways:
   - "Shows how to read a Node CVE advisory against build-only tooling, shipped front-end packages, and MRT bundles"
   - "Provides an upgrade path from old Node versions and a checklist security and compliance teams can reuse"
 ---
-A security scanner flags the project. The ticket lands with a bold headline: "Critical Node.js vulnerability, patch immediately." Somebody on the team asks whether the live SFRA storefront is exposed, and somebody else asks whether we should move off Node 14 this sprint.
+A security scanner flags the project. The ticket lands with a bold headline: "Critical Node.js vulnerability, patch immediately." Somebody on the team asks whether the live SFRA storefront on Salesforce B2C Commerce Cloud (SFCC) is exposed, and somebody else asks whether we should move off Node 14 this sprint.
 
 I've seen some version of that conversation after almost every Node security release. It also showed up in the community recently, where a developer asked what a Node vulnerability meant for an SFRA 6.3.0 project, and whether upgrading from Node 14 was the answer. The replies were short and correct: Node is a build and dev tool there, not part of the storefront runtime.
 
@@ -43,7 +43,7 @@ So where do you set the Node version? Not in Business Manager. Node belongs to a
 
 ## So Where Does Node Actually Run
 
-Three places, and only one of them is a production Node runtime that Salesforce hosts for you. In the diagram, Node does its work on your machine and in CI, and only its static output travels to the instance inside a cartridge upload. Managed Runtime is the separate box on the right, where Node renders pages for shoppers.
+Three places, and only one of them is a production Node runtime that Salesforce hosts for you. In the diagram, Node does its work on your machine and in CI (continuous integration, the server that builds your code automatically), and only its static output travels to the instance inside a cartridge upload. Managed Runtime is the separate box on the right, where Node renders pages for shoppers.
 
 ```mermaid
 flowchart LR
@@ -75,16 +75,18 @@ What should reach the instance is the build output: `static/default/js/main.js`,
 
 ## Reading a Node CVE Against Your Project
 
-Take the Node.js December 2026 security releases as an example. The [official advisory](https://nodejs.org/blog/vulnerability/december-2026-security-releases) covers the 22.x, 24.x, and 26.x lines and lists 17 CVEs. A CVE (Common Vulnerabilities and Exposures entry) is the public ID for one known flaw, and it's what your scanner matches against. Four of them are rated high:
+Take the Node.js December 2026 security releases as an example. The [official advisory](https://nodejs.org/blog/vulnerability/december-2026-security-releases) covers the 22.x, 24.x, and 26.x lines, lists 17 CVEs, and points to the fixed releases: 22.24.0, 24.24.0, and 26.15.0, out since 9 December 2026. A CVE (Common Vulnerabilities and Exposures entry) is the public ID for one known flaw, and it's what your scanner matches against. Four of them are rated high:
 
 - **CVE-2026-143941:** an HTTP/2 use-after-free (memory freed while still in use) that lets a remote client crash a Node server.
-- **CVE-2026-143942:** after a TLS renegotiation, a server can keep treating a client as authorised even though it switched to a certificate the server doesn't trust.
+- **CVE-2026-143942:** after a TLS (the encryption behind HTTPS) renegotiation, a server can keep treating a client as authorised even though it switched to a certificate the server doesn't trust.
 - **CVE-2026-143943:** a TLS client connecting to a bracketed IPv6 address such as `[::1]` can accept a certificate issued for a host name instead.
-- **CVE-2026-143948:** a public key file with certain PEM headers makes Node wait for a pass phrase on the terminal, which freezes the process.
+- **CVE-2026-143948:** a public key file with certain PEM headers (PEM is the text format for keys and certificates) makes Node wait for a pass phrase on the terminal, which freezes the process.
 
 The other 13, rated medium and low, sit in the same areas: HTTP/2, TLS and certificate checks, proxy settings, server access lists, and the Permission Model.
 
-Read those again. Every one describes a Node process that is a server, a TLS client or server, or a consumer of key material from outside. webpack compiling your Sass on a laptop is none of those.
+Read those again. All four high-severity issues need a Node process that is a server, a TLS client or server, or a reader of key material from outside. webpack compiling your Sass on a laptop is none of those.
+
+The medium and low ones are where the exceptions hide. CVE-2026-144275 can print proxy credentials to standard error when Node is told to use the proxy from its environment (`NODE_USE_ENV_PROXY`) and rejects the proxy URL. On a CI runner behind an authenticated corporate proxy, standard error ends up in your build log. Two others, CVE-2026-143946 and CVE-2026-123873, bypass Node's Permission Model, an opt-in sandbox that a standard SFRA build doesn't switch on. So "build tool only" shortens the list a lot, but it doesn't always empty it.
 
 So the question for every advisory is the same: which of my Node processes does the vulnerable code path touch? The flowchart starts with the version check. End-of-life lines get no fixes at all, so an advisory that doesn't list them doesn't make them safe. It means no patch is coming, and you should assume they are affected. `node --version` on each machine and CI runner tells you which line you're on.
 
@@ -116,12 +118,12 @@ Since the original question was about SFRA 6.3.0, I went through the tags. Its `
 What I'd add is the order of operations. Salesforce doesn't prescribe one, so this is my own. LTS (long-term support) lines are the Node versions that typically get critical bug fixes, security fixes included, for about 30 months in total. From Node 14, I'd go in two hops: first to 18, the version Salesforce tests SFRA with, then to 24. A single jump can work, but two hops isolate failures. If the build breaks, you know which step broke it. Run the list below once per hop.
 
 1. **Pin the starting point.** Record `node --version`, `npm --version`, and commit your `package-lock.json`. A reproducible baseline beats a clever fix.
-2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain native modules, compiled code built for one Node version. Packages built on Node-API survive the switch. The rest need a fresh install, and stale binaries from the old version cause the weirdest errors.
+2. **Switch Node, delete `node_modules`, reinstall.** Some npm packages contain native modules, compiled code built for one Node version. Packages built on Node-API, Node's stable interface for compiled extensions, survive the switch. The rest need a fresh install, and stale binaries from the old version cause the weirdest errors.
 3. **Run the build scripts your project defines.** They live in the `scripts` block of `package.json`. In SFRA that means `npm run compile:js`, `npm run compile:scss`, and `npm run compile:fonts`, plus `npm run lint:js` and `npm run lint:css` if you lint. Your project may add or rename some.
 4. **Diff the output.** The compile scripts write their bundles into `cartridge/static/default/js` and `css` inside each cartridge that has a `client` folder. Compare the new files against the old ones. A different compressor version can change bundle sizes, and a sudden large drop deserves a look, because it can mean part of the code silently stopped being bundled.
-5. **Run unit tests, then smoke tests on a sandbox.** Walk home, PLP, PDP, cart, checkout, and the account pages. Client-side JavaScript is where a half-broken bundle hides.
+5. **Run unit tests, then smoke tests on a sandbox.** Walk the home page, a product listing page (PLP), a product detail page (PDP), cart, checkout, and the account pages. Client-side JavaScript is where a half-broken bundle hides.
 6. **Review `package.json` changes.** Check `engines`, major bumps of webpack, Sass, ESLint, and your test runner. Read the release notes for each major.
-7. **Update CI and every developer machine.** A pipeline that still runs Node 14 will happily rebuild the old output over your fix.
+7. **Update CI and every developer machine.** A pipeline that still runs Node 14 will happily rebuild the old output over your fix. If your pipeline uploads code with Salesforce's `b2c` command-line tool (`@salesforce/b2c-cli`), note that it needs Node 22.19.0 or later, so a Node 18 runner can build SFRA but can't run the tool.
 
 ## Where Node Runs in Production: Managed Runtime
 
@@ -201,7 +203,7 @@ Hand this to whoever sends the scanner report. Keep a dated copy in the ticket.
 1. **Inventory.** List every place Node runs: developer laptops, CI runners, MRT environments, and any custom services.
 2. **Record versions.** Note the Node major in each place, and for MRT, the Node version of the deployed bundle in Runtime Admin.
 3. **Map the advisory.** Does the affected line match? Does the vulnerable component (HTTP/2, TLS, a crypto API) run in that process?
-4. **Classify exposure.** Build-only, shopper-facing on MRT, or your own service. A build-only process that never handles outside input (no incoming requests, no third-party key material) takes the "Document why it is not exploitable" branch of the flowchart: record the advisory, the Node process, and why the vulnerable code path isn't reached.
+4. **Classify exposure.** Build-only, shopper-facing on MRT, or your own service. A build-only process that never handles outside input (no incoming requests, no third-party key material) takes the "Document why it is not exploitable" branch of the flowchart: record the advisory, the Node process, and why the vulnerable code path isn't reached. Read the medium-severity entries too: a proxy-credential leak like CVE-2026-144275 can reach a build log without any server involved.
 5. **Audit shipped packages.** Run `npm audit` on the front-end dependencies that end up in `static/`, such as jQuery and Bootstrap, and on anything bundled into cartridges.
 6. **Check support dates.** Use both the Salesforce date (deploy ability) and the upstream date (security fixes).
 7. **Patch or document.** Upgrade where exposed or required by policy, and write down the reasoning where not.
