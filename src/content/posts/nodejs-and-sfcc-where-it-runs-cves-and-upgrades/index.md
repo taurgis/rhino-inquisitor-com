@@ -2,10 +2,10 @@
 title: "Node.js and SFCC: Where It Runs, and What to Do About CVEs"
 description: >-
   Node isn't in the SFCC runtime. Learn where it does run, how to triage a Node CVE for SFRA and MRT, and what to test before you upgrade.
-date: "2026-12-14T08:00:00.000Z"
-lastmod: "2026-12-14T08:00:00.000Z"
+date: "2026-12-14T09:36:00.000Z"
+lastmod: "2026-12-14T09:36:00.000Z"
 url: "/nodejs-and-sfcc-where-it-runs-cves-and-upgrades/"
-draft: true
+draft: false
 heroImage: "nodejs-and-sfcc-where-it-runs-cves-and-upgrades-hero.jpg"
 heroImageAlt: "A cartoon rhino developer calmly sorting security advisories into a build-tools tray and a production-servers tray"
 categories:
@@ -185,6 +185,10 @@ That doesn't make the redeploy pointless. Environments redeployed after 28 Octob
 
 > [!WARNING]
 > The x86 server architecture retires on 31 January 2027 as well. An environment still on x86 shows a banner in Environment Settings, and the switch to ARM is done in Runtime Admin (the change triggers a redeploy). Treat it as part of the same maintenance window.
+
+{{< when-unpublished target="/managed-runtime-explained-architecture-deployment-ssr/" >}}
+For how a bundle becomes a running environment, Salesforce's [Managed Runtime Overview](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/mrt-overview.html) covers projects, environments, and bundles. I'll write that part up separately.
+{{< /when-unpublished >}}
 
 {{< when-published target="/managed-runtime-explained-architecture-deployment-ssr/" >}}
 For the full picture of how a bundle becomes a running environment, see [MRT Explained](/managed-runtime-explained-architecture-deployment-ssr/).
