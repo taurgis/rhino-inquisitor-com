@@ -6,7 +6,7 @@ date: "2026-12-14T08:00:00.000Z"
 lastmod: "2026-12-14T08:00:00.000Z"
 url: "/nodejs-and-sfcc-where-it-runs-cves-and-upgrades/"
 draft: true
-heroImage: "nodejs-and-sfcc-where-it-runs-cves-and-upgrades-hero.png"
+heroImage: "nodejs-and-sfcc-where-it-runs-cves-and-upgrades-hero.jpg"
 heroImageAlt: "A cartoon rhino developer calmly sorting security advisories into a build-tools tray and a production-servers tray"
 categories:
   - Salesforce Commerce Cloud

@@ -21,7 +21,7 @@ This is the hero image for "Node.js and SFCC: Where It Runs, and What to Do Abou
 ## Front Matter Snippet
 
 ```yaml
-heroImage: "nodejs-and-sfcc-where-it-runs-cves-and-upgrades-hero.png"
+heroImage: "nodejs-and-sfcc-where-it-runs-cves-and-upgrades-hero.jpg"
 heroImageAlt: >-
   A cartoon rhino developer calmly sorting security advisories into a build-tools tray and a production-servers tray
 ```
