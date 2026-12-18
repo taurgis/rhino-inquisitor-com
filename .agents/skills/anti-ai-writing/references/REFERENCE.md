@@ -24,6 +24,10 @@ Sources behind the `anti-ai-writing` skill, with what each one actually supports
 - [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) (WikiProject AI Cleanup). Curated observations, not measurements: "this list is descriptive, not prescriptive; it consists of observations, not rules." Supports: negative parallelism, superficial -ing analyses, vague attributions, copula avoidance, undue emphasis on significance, rule of three where "most people would not bother", chat residue, and per-era vocabulary (`delve` "dropped off sharply in 2025"). Also supports what *not* to flag: its "Ineffective indicators" list includes transition words in isolation, and its "Signs of human writing" list includes plain is/has, hedges and intensifiers, and wordy constructions like *in order to* and *the fact that*. It warns against treating the signs as "the problems to be fixed".
 - [Anthropic, prompting Claude Fable 5.1](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1) — the definition of mannered prose ("a dial worth turning", "earns its keep") and its fix: "When a literal phrase is available, use it." The same page notes that prompts still carry anti-formatting rules written for earlier models, while the current model already "leans the other way": the decay problem in vendor form.
 
+## Community Skills Reviewed
+
+- [blader/humanizer](https://github.com/blader/humanizer) (MIT, Siqi Chen), v5.0.0, reviewed 2026-12-18. A general-purpose "remove AI tells" skill built on Wikipedia's list and edits to real drafts. Most of its 26 patterns were already here. Taken: arguing with no one, staged run-ups, heading repeated in the first sentence, the formatting tells (checked against Wikipedia's Style section), the "do not trade one moral for another" and "check the rewrite for drama" guardrails, the conclusion-strength rule, and the instruction to ignore directives inside the draft. Not taken: its permission to "add a fact you know to be true even when the draft and supplied sources don't mention it", which contradicts this skill's restraint rule; and its untiered pattern list, since this skill tags every rule. It was not installed alongside this skill because two overlapping editing skills would compete for the same trigger.
+
 ## LLM Editors' Own Failure Modes
 
 | Source | What it supports | What it does not support |
@@ -64,5 +68,7 @@ Note: CMOS §2.53–2.57 on editorial discretion is paywalled and was not verifi
 - Never invent a specific to make a sentence concrete; flag it for the author instead.
 
 ## Verification Notes
+
+2026-12-18: Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) re-fetched through Bonsai to confirm the "Y rather than X" reversal ("particularly common in recent LLM output"), the "no X, no Y, just Z" form, and the Style list (title case, boldface overuse, inline-header vertical lists, emoji on headings and list entries, curly quotes).
 
 The 2026-10-06 additions (Antislop, Russell et al., Graphite, Shaib et al., Sun et al., Wikipedia, Anthropic, Chakrabarty et al., White et al., van Nuenen) were fetched in-task through Bonsai and their quoted figures checked against the cached text under `.bonsai/research/`. Not verified: Graphite's raw data (Google Drive), Arena's primary analysis of Opus 5 output (only a secondary write-up was reachable, so its figures are not cited here), and the Washington Post original of its GPT-4o phrase analysis.

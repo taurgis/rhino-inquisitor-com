@@ -36,7 +36,7 @@ content_hash: 153aea022c5a2d4eac29c3217d99cbafca79de16dede5cce890b9993035020f2
 token_estimate:
   compressed: 783
   detailed: 976
-status: active
+status: archived
 site_module_id: 
 docs_engine: generated-static
 docs_framework: 

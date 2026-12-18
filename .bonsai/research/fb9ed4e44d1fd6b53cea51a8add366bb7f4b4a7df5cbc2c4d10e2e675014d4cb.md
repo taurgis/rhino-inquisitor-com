@@ -18,24 +18,23 @@ format_available:
   - detailed
 tier: standard
 ttl: 
-fetched_at: 2026-09-18T07:10:10.617Z
-validated_at: 2026-09-18T07:10:10.617Z
-stale_after: 2026-10-18T07:10:10.617Z
+fetched_at: 2026-12-18T18:16:15.516Z
+validated_at: 2026-12-18T18:16:15.516Z
+stale_after: 2027-01-17T18:16:15.516Z
 capture_method: static_fetch
 extraction_status: extracted
 extraction_confidence: high
 quality_notes:
   - readability extracted main article
   - quality:oversized
-  - auto-generated tags via keyword extraction
 supplied_at: 
 supplied_by: 
 etag: 
-last_modified: Mon, 14 Sep 2026 23:46:58 GMT
-content_hash: 41e60917e653321299a864dc02205f208a6db0a558a32c41e1d0a7ab2be98dcd
+last_modified: Thu, 17 Dec 2026 11:51:55 GMT
+content_hash: 34b940fc0657146ef6b75ef0a0e95b5914cd2b328b7924de2cc027f633464120
 token_estimate:
-  compressed: 526
-  detailed: 769
+  compressed: 463
+  detailed: 686
 status: active
 site_module_id: 
 docs_engine: generated-static
@@ -58,11 +57,9 @@ Edit summaries > Canned assurance of adherence to Wikipedia policies and guideli
 |  | Words to watch: ensured that... adheres to, refined, enhanced, enriched, streamlined, improved, in compliance/complies with, Wikipedia [guidelines/style/standards], revised, verifiability, neutrality, neutral tone, encyclopedic tone, clarity, flow |
 | --- | --- |
 
-In line with the [similarly-named comment-specific sign], AI generated edit summaries will often reassure the reader to a nearly self-conscious extent that the edit was made in compliance with various Wikipedia PAGs like neutrality and sourcing requirements. They will often directly state that these are Wikipedia's guidelines.
+AI-generated edit summaries will often [reassure the reader] to a nearly self-conscious extent that the edit was made in compliance with various Wikipedia PAGs like neutrality and sourcing requirements, often invoking shortcuts like [WP:V]. They will often directly state that these are Wikipedia's guidelines. The more of these assurances that are stacked in a single edit summary, the stronger the sign.
 
-Human editors do occasionally express that they are editing text because it violates a particular manual of style entry or guideline, but this is normally done in a brief and specific manner with a link to the particular item. Human editors are also unlikely to spell out the obvious fact that edits they make on Wikipedia are _for_ Wikipedia.
-
-The more of these assurances there are stacked in a single edit summary, especially if they cover a wide variety of "improvements" that a human editor is less likely to cover in a single edit, the stronger the sign.
+While human editors are also [notorious for over-citing guidelines], they usually don't do that in edit summaries. Human editors are also unlikely to spell out the obvious fact that edits they make on Wikipedia are _for_ Wikipedia.
 
 > Revised the Capabilities section for clarity and compliance with the Manual of Style; removed unnecessary language parameters, consolidated overlapping fine-tuning sections, corrected promotional wording, and distinguished preprints from established findings.
 > 
@@ -83,11 +80,9 @@ The more of these assurances there are stacked in a single edit summary, especia
 |  | Words to watch: ensured that... adheres to, refined, enhanced, enriched, streamlined, improved, in compliance/complies with, Wikipedia [guidelines/style/standards], revised, verifiability, neutrality, neutral tone, encyclopedic tone, clarity, flow |
 | --- | --- |
 
-In line with the [similarly-named comment-specific sign](https://en.wikipedia.org/wiki/Wikipedia:AIASSURE "Wikipedia:AIASSURE"), AI generated edit summaries will often reassure the reader to a nearly self-conscious extent that the edit was made in compliance with various Wikipedia PAGs like neutrality and sourcing requirements. They will often directly state that these are Wikipedia's guidelines.
+AI-generated edit summaries will often [reassure the reader](https://en.wikipedia.org/wiki/Wikipedia:AIASSURE "Wikipedia:AIASSURE") to a nearly self-conscious extent that the edit was made in compliance with various Wikipedia PAGs like neutrality and sourcing requirements, often invoking shortcuts like [WP:V](https://en.wikipedia.org/wiki/Wikipedia:V "Wikipedia:V"). They will often directly state that these are Wikipedia's guidelines. The more of these assurances that are stacked in a single edit summary, the stronger the sign.
 
-Human editors do occasionally express that they are editing text because it violates a particular manual of style entry or guideline, but this is normally done in a brief and specific manner with a link to the particular item. For example, "removed excessive links per [MOS:OVERLINK](https://en.wikipedia.org/wiki/MOS:OVERLINK "MOS:OVERLINK")", whereas the AI-generated equivalent is usually more verbose and yet less specific (because the human editor behind the bot does not know the relevant guidelines to be able to prompt anything more specific than "make this more neutral"), explaining that they reorganised a section to "ensure neutrality," "improve attribution," "comply with the manual of style" or the like. Human editors are also unlikely to spell out the obvious fact that edits they make on Wikipedia are _for_ Wikipedia.
-
-The more of these assurances there are stacked in a single edit summary, especially if they cover a wide variety of "improvements" that a human editor is less likely to cover in a single edit, the stronger the sign.
+While human editors are also [notorious for over-citing guidelines](https://en.wikipedia.org/wiki/Wikipedia:WTF "Wikipedia:WTF"), they usually don't do that in edit summaries. When they do, their summaries are generally either comments clearly directed at other editors (e.g., "Please cite a reliable source for this, see WP:CITE, WP:RS."), or vague and terse statements (e.g., "Made the tone a bit more neutral"), rather than the lengthy justifications typical of AI. Human editors are also unlikely to spell out the obvious fact that edits they make on Wikipedia are _for_ Wikipedia.
 
 > Revised the Capabilities section for clarity and compliance with the Manual of Style; removed unnecessary language parameters, consolidated overlapping fine-tuning sections, corrected promotional wording, and distinguished preprints from established findings.
 > 

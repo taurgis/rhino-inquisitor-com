@@ -98,6 +98,12 @@ Tag findings honestly, the same way `anti-ai-writing` does.
 - Paragraphs that assert consequence without stating mechanism.
 - Abstract nouns where a real object exists; hand these to `anti-ai-writing`.
 - The same contrast formula, closer, or opener in several sections (see "Moves that recur across sections" above).
+- **[Craft]** A closing "Challenges" or "Future outlook" section on a rigid formula: "Despite its strengths, X faces several challenges… Despite these challenges, X continues to…" Wikipedia's editors flag the formula, not the mention of challenges ([Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Outline-like_conclusions_about_challenges_and_future_prospects)). Name the real limits where they matter, or end on the next action.
+- **[Taste]** A sentence after an example, scene, or number that only names its lesson ("That's the power of a good cache key.", "This matters because…"). Cut it. Do not write a replacement moral; keep a consequence the reader could not infer.
+- **[Taste]** One event stretched into a run of fragments with a payoff ("The job failed. Then it failed again. And again. All before lunch."). Put the count back into the action: "The job failed three times before lunch." Keep the run when the author uses that rhythm deliberately elsewhere.
+- **[Taste]** An imagined scene that dramatises a result ("You feel it on a Tuesday afternoon when someone's waiting for the export."). End on the result. A scene the author actually lived stays.
+
+The three [Taste] signals above are adapted from the MIT-licensed [humanizer](https://github.com/blader/humanizer) skill (v5.0.0); see the reference file for what was taken and what was left out.
 
 ## Paragraph-Level Method
 
@@ -167,6 +173,7 @@ Your own sense that a revision is better is also biased: LLM judges rate their o
 - The reader can hear a specific person's judgement.
 - Quotations, code, and diagrams are untouched.
 - Every example, number, and first-person statement came from the author or a source, not from you.
+- Every cut moral or closer stayed cut; nothing new was written in its place, and the conclusion keeps the author's strength.
 - First-person pronouns, contractions, and causal links did not drop without a reason.
 
 ## Best Practice References
