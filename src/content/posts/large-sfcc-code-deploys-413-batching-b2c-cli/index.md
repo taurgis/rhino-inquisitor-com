@@ -6,7 +6,7 @@ date: "2026-12-21T06:00:00.000Z"
 lastmod: "2026-12-21T06:00:00.000Z"
 url: "/large-sfcc-code-deploys-413-batching-b2c-cli/"
 draft: true
-heroImage: large-sfcc-code-deploys-hero.png
+heroImage: large-sfcc-code-deploys-hero.jpg
 heroImageAlt: >-
   A cartoon rhino loads small crates onto a conveyor that slide under one oversized crate jammed in a warehouse hatch
 categories:

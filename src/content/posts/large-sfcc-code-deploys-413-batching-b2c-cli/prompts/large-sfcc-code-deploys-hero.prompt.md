@@ -21,7 +21,7 @@ This is the hero image for "Large SFCC Code Deploys: 413s, Batching, and the b2c
 ## Front Matter Snippet
 
 ```yaml
-heroImage: large-sfcc-code-deploys-hero.png
+heroImage: large-sfcc-code-deploys-hero.jpg
 heroImageAlt: >-
   A rhino beside a conveyor feeds small crates through a hatch while one
   oversized crate stays jammed against the opening
