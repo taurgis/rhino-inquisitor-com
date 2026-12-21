@@ -3,7 +3,7 @@ title: "SFCC WebDAV Deploy Failures: Locked ZIPs, Unzip Errors, 504s"
 description: >-
   Diagnose locked _upload ZIPs, "Could not unzip" errors, and FileAlreadyExistsException on B2C Commerce, then guard your CI pipeline against them.
 date: "2026-10-05T06:00:00.000Z"
-lastmod: "2026-10-05T10:28:00.000Z"
+lastmod: "2026-12-21T12:00:00.000Z"
 url: "/sfcc-webdav-deployment-failures-explained/"
 draft: false
 heroImage: sfcc-webdav-deployment-failures-hero.jpg
@@ -35,7 +35,7 @@ Some vocabulary first. A *code version* is a folder on the instance that holds y
 
 To deploy, your tool zips the cartridges, uploads the ZIP over WebDAV under a temporary name, and then asks the server to unzip it into the code version folder with a second request (the WebDAV `UNZIP` method). That is two steps, upload and extraction, and they fail in different ways. Keep that split in mind, because the rest of this post hangs on it.
 
-The temporary name is the tool's choice, not the server's. In my logs it was `_upload-<timestamp>.zip`, the pattern that `b2c code watch` [used until September 2026](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/blob/main/packages/b2c-tooling-sdk/src/operations/code/upload-files.ts). That command belongs to the B2C CLI (`b2c`), Salesforce's command-line tool for B2C Commerce. Today `b2c code watch` uses `_upload-` plus a random ID, and `b2c code deploy` uses `_sync-<timestamp>.zip`. sfcc-ci, the Commerce Cloud CLI that came before it, keeps your ZIP's own filename. Whatever yours is called, that is the file to look for on the server.
+The temporary name is the tool's choice, not the server's. In my logs it was `_upload-<timestamp>.zip`, the pattern that `b2c code watch` [used until September 2026](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/blob/main/packages/b2c-tooling-sdk/src/operations/code/upload-files.ts). That command belongs to the B2C CLI (`b2c`), Salesforce's command-line tool for B2C Commerce. Today `b2c code watch` uses `_upload-` plus a random ID, and `b2c code deploy` uses `_sync-<timestamp>.zip`, or `_sync-<timestamp>-<n>.zip` for each part when it splits a large deploy. sfcc-ci, the Commerce Cloud CLI that came before it, keeps your ZIP's own filename. Whatever yours is called, that is the file to look for on the server.
 
 ## Three Failure Classes, Not One
 
@@ -89,9 +89,14 @@ That gives you a two-question test after any reported failure:
 1. **Does the archive exist on WebDAV?** If not, the upload itself failed: look at the network, the token, and the WebDAV permissions.
 2. **Does the target code version directory exist?** Archive present, directory missing, means the ZIP reached the server but extraction did not finish, or never started. The upload was allowed to write, so this is not a permissions problem. Check the archive's size and your tool's output for which step failed.
 
-Size alone does not explain this one. Salesforce lists a [500 MB limit for WebDAV uploads](https://help.salesforce.com/s/articleView?language=en_US&id=cc.b2c_import_export_transaction_handling_and_feed_size.htm), and 90 MB is well under it. What a smaller archive does give you is less to upload and less to unzip per request, and the [survival guide to SFCC platform limits](/a-survival-guide-to-sfcc-platform-limits/) has the wider picture on the platform's other ceilings. Do you really need to ship 140 cartridges on every build?
+Size alone does not explain this one. Salesforce lists a [500 MB limit for WebDAV uploads](https://help.salesforce.com/s/articleView?language=en_US&id=cc.b2c_import_export_transaction_handling_and_feed_size.htm), and the [B2C CLI documentation](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/blob/main/docs/cli/code.md) states the same limit. 90 MB is well under it. Since version 2.13.0, `b2c code deploy` also splits larger code versions into several archives, 200 MiB each by default (change it with `--max-archive-size`). What a smaller archive does give you is less to upload and less to unzip per request, and the [survival guide to SFCC platform limits](/a-survival-guide-to-sfcc-platform-limits/) has the wider picture on the platform's other ceilings. Do you really need to ship 140 cartridges on every build?
 
-A failure on the unzip request itself is a different case. The [B2C CLI's source](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/blob/main/packages/b2c-tooling-sdk/src/operations/code/deploy.ts) sends its unzip once and deliberately never retries it. Its comment explains why: the unzip is a synchronous request with no job handle on the server, so a dropped connection does not tell you whether the extraction is still running, and a second unzip could start a second extraction into the same code version folder. If your own pipeline retries after an unzip failure, it takes on exactly that risk.
+A failure on the unzip request itself is a different case. Until version 2.13.0, the [B2C CLI](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/blob/main/packages/b2c-tooling-sdk/src/operations/code/deploy.ts) sent its unzip once and never retried it. The unzip is a synchronous request with no job handle on the server, so a dropped connection does not tell you whether the extraction is still running. Newer versions ask again instead of failing: if the first unzip request times out or drops, the CLI repeats it every 10 seconds for up to 30 minutes. An HTTP `423 Locked` answer means the server is still extracting, so it keeps waiting; after two more dropped requests it gives up. The original risk has not gone away, though. A request that arrives after the first extraction has already finished extracts the archive again, which is why the CLI caps those repeats. If your own pipeline retries after an unzip failure, it takes on exactly that risk.
+
+{{< when-published target="/large-sfcc-code-deploys-413-batching-b2c-cli/" >}}
+> [!NOTE]
+> For what happens when a code version outgrows a single upload, and how the CLI splits it into parts, see [large SFCC code deploys, 413 errors, and batching with the B2C CLI](/large-sfcc-code-deploys-413-batching-b2c-cli/).
+{{< /when-published >}}
 
 ## FileAlreadyExistsException
 
