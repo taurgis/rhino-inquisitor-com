@@ -4,7 +4,7 @@ description: >-
   File Management is critical and necessary in any project. How else can we work
   with mass data transfers or logging mechanisms?
 date: '2024-01-01T17:06:50.000Z'
-lastmod: '2026-07-07T21:30:00.000Z'
+lastmod: "2026-12-22T15:11:46.000Z"
 url: /a-beginners-guide-to-webdav-in-sfcc/
 draft: false
 heroImage: webdav-storing-files-scaled-8c216a580f.jpg
@@ -165,7 +165,7 @@ WebDAV on SFCC comes with numbers attached, and knowing them saves an afternoon 
 
 - **Uploads are capped at 500 MB** per WebDAV push ([raised in the 22.9 release](/salesforce-b2c-commerce-cloud-22-9-release/)). Salesforce [recommends zipping files](https://help.salesforce.com/s/articleView?id=cc.b2c_import_export_transaction_handling_and_feed_size.htm&type=5) before upload. Thanks to the platform-specific `UNZIP` verb, you can upload one archive and unpack it on the server instead of pushing thousands of small files.
 - **Downloads into a file are capped at 200 MB.** Larger exports need to be split or compressed first.
-- **Requests time out after five minutes.** A slow connection pushing a large file can hit the timeout well before the size cap.
+- **Long uploads can time out.** How long you get depends on the instance and whatever sits in between: the B2C CLI docs warn that some instances drop uploads after about a minute, while a throttled test upload to my own sandbox still succeeded after more than ten minutes. A slow connection pushing a large file can hit that wall well before the size cap, which is why [large code deploys](/large-sfcc-code-deploys-413-batching-b2c-cli/) are now split into smaller parts.
 
 Then there is the housekeeping the platform does whether you like it or not:
 

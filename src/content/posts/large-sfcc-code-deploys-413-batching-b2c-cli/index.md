@@ -3,7 +3,7 @@ title: "Large SFCC Code Deploys: 413s, Batching, and the b2c CLI"
 description: >-
   Fix 413 errors and dropped uploads on large SFCC code versions, and see how the b2c CLI splits archives, retries unzips, and why fresh versions win.
 date: "2026-12-22T10:09:12.000Z"
-lastmod: "2026-12-22T15:10:08.000Z"
+lastmod: "2026-12-22T15:11:46.000Z"
 url: "/large-sfcc-code-deploys-413-batching-b2c-cli/"
 draft: false
 heroImage: large-sfcc-code-deploys-hero.jpg
@@ -61,7 +61,7 @@ So which step broke? The deploy log usually tells you.
 
 Salesforce [documents a 500 MB limit](https://help.salesforce.com/s/articleView?language=en_US&id=cc.b2c_import_export_transaction_handling_and_feed_size.htm) for a WebDAV push into an instance, and warns that a slow connection can time out before it gets there. The b2c CLI documentation repeats the figure. The Help page belongs to an import and export article, not the code deployment guide, and it names no separate limit for the Cartridges folder, for each environment, or for the server-side unzip. So I treat 500 MB as the general ceiling.
 
-I tested it on a running sandbox. A plain `PUT` to `Sites/Temp` with a random-data file succeeded at 502 MiB (526,385,152 bytes) and every smaller size I tried, and returned 413 from 503 MiB (527,433,728 bytes) up to 600 MiB. Watch out: the 413 only arrived after the whole body was sent, 17 to 24 seconds for 600 MiB, so you pay for the full upload before you learn it was too big.
+I tested it on a running sandbox. A plain `PUT` to `Sites/Temp` with a random-data file succeeded at 502 MiB (526,385,152 bytes; a MiB counts in 1,024s, so it is about 5% more than an MB) and every smaller size I tried, and returned 413 from 503 MiB (527,433,728 bytes) up to 600 MiB. Watch out: the 413 only arrived after the whole body was sent, 17 to 24 seconds for 600 MiB, so you pay for the full upload before you learn it was too big.
 
 That is one sandbox and the Temp folder only. I could not test the Cartridges folder, Staging, or Development, so read 502 MiB as a measurement, not a platform-wide limit.
 
@@ -156,6 +156,30 @@ sfcc-ci is deprecated, and `@salesforce/b2c-cli` replaces it. Three changes matt
 1. **Deploy from source, not an archive.** `sfcc-ci code:deploy <archive>` took your ZIP. `b2c code deploy` builds the archive from local cartridge source itself, which is what makes the splitting possible. It also means the archive name no longer decides the code version: pass `-v`/`--code-version` (or set `SFCC_CODE_VERSION`), because without one the upload goes into the active code version.
 2. **Authenticate with environment variables.** Set `SFCC_SERVER`, `SFCC_CLIENT_ID`, and `SFCC_CLIENT_SECRET` instead of running `client:auth` first. `--activate` and `--reload` also need the short code and tenant ID (`SFCC_SHORTCODE`, `SFCC_TENANT_ID`). The API client needs the `sfcc.scripts.rw` scope and the tenant scope (`SALESFORCE_COMMERCE_API:<tenant_id>`) for `--activate`, and an entry under `Administration > Organization > WebDAV Client Permissions` if it also does the WebDAV upload. A pipeline that only uploads can skip the API client and use a Business Manager username with a WebDAV access key (`SFCC_USERNAME`, `SFCC_PASSWORD`) instead. If your pipeline still logs in with an Account Manager username and password, [the MFA post](/account-manager-mfa-broke-sfcc-cicd/) explains why that stopped working.
 3. **Send staging uploads to the new host with a certificate.** On current Hyperforce staging (Hyperforce being Salesforce's newer cloud infrastructure), a code upload needs an mTLS client certificate, a `.p12` file that proves which client is connecting, on top of your API credentials. It goes to the `staging-<realm>-<customer>.demandware.net` host, because the old `cert.staging` hostname is deactivated, and `--selfsigned` is no longer needed. The GitHub Action takes the certificate through a `certificate-base64` input from v2.2.0, and the [Hyperforce guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/hyperforce.html) covers the setup. `NODE_OPTIONS=--openssl-legacy-provider` was a workaround for sfcc-ci on the old setup, and I have not tested whether it still matters.
+
+Put together, a minimal pipeline step looks like this. Run it from the repository root, where the CLI looks for your cartridges by default, and keep the values in your CI system's secrets:
+
+```bash
+# The CLI needs Node.js 22.19.0 or higher
+npm install -g @salesforce/b2c-cli
+
+# Connection and credentials (from CI secrets, never committed)
+export SFCC_SERVER="<your-instance-hostname>"
+export SFCC_CLIENT_ID="<api-client-id>"
+export SFCC_CLIENT_SECRET="<api-client-secret>"
+export SFCC_SHORTCODE="<short-code>"
+export SFCC_TENANT_ID="<tenant-id>"
+
+# 1. Upload into a fresh code version; large ones are split into parts
+b2c code deploy --code-version "build-$BUILD_NUMBER"
+
+# 2. Run your checks here
+
+# 3. Activate only once the whole version is there
+b2c code activate "build-$BUILD_NUMBER"
+```
+
+`$BUILD_NUMBER` stands for whatever unique run number your CI system provides. On a Hyperforce staging instance, add the client certificate from point 3.
 
 For the history of the tools, [the CLI roundup](/helpful-salesforce-b2c-commerce-cloud-cli-tools/) gives the 2023 picture.
 
