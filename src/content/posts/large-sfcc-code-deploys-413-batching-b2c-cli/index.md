@@ -3,7 +3,7 @@ title: "Large SFCC Code Deploys: 413s, Batching, and the b2c CLI"
 description: >-
   Fix 413 errors and dropped uploads on large SFCC code versions, and see how the b2c CLI splits archives, retries unzips, and why fresh versions win.
 date: "2026-12-22T10:09:12.000Z"
-lastmod: "2026-12-22T10:09:12.000Z"
+lastmod: "2026-12-22T14:57:06.000Z"
 url: "/large-sfcc-code-deploys-413-batching-b2c-cli/"
 draft: false
 heroImage: large-sfcc-code-deploys-hero.jpg
@@ -36,7 +36,7 @@ A code version is a folder under `Sites/Cartridges` that holds your cartridges, 
 
 Each of those steps has its own way to fail, and the old behaviour put everything into one archive.
 
-Direct uploads only work on Staging and on sandboxes, the on-demand developer instances. According to the [official code deployment guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-code-deployment.html), Production and Development receive code by replication: you start a copy from Staging in Business Manager, the instance's admin UI, so what reaches them is what you prepared on Staging. On a sandbox, the page under `Administration > Replication > Code Replication` is a dead end: `No valid target system configuration could be found. The create functionality is disabled.`
+Direct uploads work on Staging, on sandboxes (the on-demand developer instances), and on Development. Production is the exception: it receives code by replication, a copy you start from Staging in Business Manager, the instance's admin UI, so what reaches it is what you prepared on Staging. Watch out, though, because the [official code deployment guide](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/b2c-code-deployment.html) puts Development in the same box as Production and says it blocks all writes to code folders. In my experience that is simply not true: you can upload code and files to Development directly over WebDAV, and without the client certificate that Staging asks for. On a sandbox, the page under `Administration > Replication > Code Replication` is a dead end: `No valid target system configuration could be found. The create functionality is disabled.`
 
 ## Three Ways a Large Archive Fails
 
