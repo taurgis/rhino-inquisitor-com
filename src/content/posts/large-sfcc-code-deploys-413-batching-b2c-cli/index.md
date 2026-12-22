@@ -2,10 +2,10 @@
 title: "Large SFCC Code Deploys: 413s, Batching, and the b2c CLI"
 description: >-
   Fix 413 errors and dropped uploads on large SFCC code versions, and see how the b2c CLI splits archives, retries unzips, and why fresh versions win.
-date: "2026-12-21T06:00:00.000Z"
-lastmod: "2026-12-21T06:00:00.000Z"
+date: "2026-12-22T10:09:12.000Z"
+lastmod: "2026-12-22T10:09:12.000Z"
 url: "/large-sfcc-code-deploys-413-batching-b2c-cli/"
-draft: true
+draft: false
 heroImage: large-sfcc-code-deploys-hero.jpg
 heroImageAlt: >-
   A cartoon rhino loads small crates onto a conveyor that slide under one oversized crate jammed in a warehouse hatch
