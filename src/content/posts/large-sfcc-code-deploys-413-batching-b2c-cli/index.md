@@ -3,7 +3,7 @@ title: "Large SFCC Code Deploys: 413s, Batching, and the b2c CLI"
 description: >-
   Fix 413 errors and dropped uploads on large SFCC code versions, and see how the b2c CLI splits archives, retries unzips, and why fresh versions win.
 date: "2026-12-22T10:09:12.000Z"
-lastmod: "2026-12-22T14:57:06.000Z"
+lastmod: "2026-12-22T15:10:08.000Z"
 url: "/large-sfcc-code-deploys-413-batching-b2c-cli/"
 draft: false
 heroImage: large-sfcc-code-deploys-hero.jpg
@@ -32,7 +32,16 @@ Those are usually the symptoms of a code version that has outgrown a single arch
 
 A code version is a folder under `Sites/Cartridges` that holds your cartridges, the folders of scripts, templates, and static files that make up the storefront. Only one version is active at a time, and the active one is what the storefront runs.
 
-`b2c code deploy -v build-1234` fills the code version named by `-v` in a fixed sequence: find the cartridges, build a ZIP with the code version as its top-level folder, upload it with a WebDAV `PUT` to the `Cartridges` folder, ask the server to extract it, remove the uploaded ZIP, and optionally activate the version. The extraction is a WebDAV `POST` with the form field `method=UNZIP`. The server unpacks the archive where it sits, so the files land in the code version folder. If WebDAV is new to you, [the beginner's guide](/a-beginners-guide-to-webdav-in-sfcc/) covers the folder map.
+`b2c code deploy --code-version build-1234` (or `-v` for short) fills that code version in a fixed sequence:
+
+1. Find the cartridges.
+2. Build a ZIP with the code version as its top-level folder.
+3. Upload it with a WebDAV `PUT` to the `Cartridges` folder.
+4. Ask the server to extract it.
+5. Remove the uploaded ZIP.
+6. Optionally activate the version.
+
+The extraction is a WebDAV `POST` with the form field `method=UNZIP`. The server unpacks the archive where it sits, so the files land in the code version folder. If WebDAV is new to you, [the beginner's guide](/a-beginners-guide-to-webdav-in-sfcc/) covers the folder map.
 
 Each of those steps has its own way to fail, and the old behaviour put everything into one archive.
 
@@ -74,7 +83,7 @@ Is that what causes the locked-ZIP error from [the earlier WebDAV post](/sfcc-we
 
 ## Why Code Versions Get Large
 
-Most code versions I have seen are small. The active version on my sandbox, built on SFRA (the Storefront Reference Architecture, Salesforce's reference storefront code) with 7 cartridges, shows `Total Size: 28.77 MB` and 2,389 items on its detail page under `Administration > Site Development > Code Deployment`. A WebDAV listing suggests that MB is really MiB, and it is the unpacked size, so the ZIP is smaller still. That is peanuts: under 6% of the 500 MB ceiling and a single archive at the CLI's default part size, with room to spare.
+Most code versions I have seen are small. The active version on my sandbox, built on SFRA (the Storefront Reference Architecture, Salesforce's reference storefront code) with 7 cartridges, shows `Total Size: 28.77 MB` and 2,389 items on its detail page under `Administration > Site Development > Code Deployment`. A WebDAV listing suggests that MB is really MiB, and it is the unpacked size, so the ZIP is smaller still. That is peanuts: about 6% of the 500 MB ceiling and a single archive at the CLI's default part size, with room to spare.
 
 {{< img-caption src="code-version-detail-total-size.png" alt="A screenshot of the Business Manager Version Summary page showing Total Size, the WebDAV path, cartridges, and File Filter." caption="Total Size is the number to check first. The File Filter accepts wildcards, so a search like *.map lists any source maps that ended up in the version." link="code-version-detail-total-size.png" >}}
 
@@ -104,13 +113,13 @@ If this sounds familiar, `job import --split` applies the same idea to oversized
 So you no longer batch by hand. Run the normal command and let the tool cut the parts:
 
 ```bash
-b2c code deploy -v build-1234
+b2c code deploy --code-version build-1234
 ```
 
 Lower the part size only if something in between drops long uploads. The tool documentation says some instances do, and I measured a hard cutoff just above 500 MiB on one sandbox, so the 200 MiB default already leaves a wide margin. A smaller part costs a few extra requests; a bigger one costs a longer re-upload on every retry.
 
 ```bash
-b2c code deploy -v build-1234 --max-archive-size 100mb
+b2c code deploy --code-version build-1234 --max-archive-size 100mb
 ```
 
 ## The Manual Fallback: Batching With -c
@@ -118,8 +127,8 @@ b2c code deploy -v build-1234 --max-archive-size 100mb
 Before the CLI did this, the workaround was deploying subsets of cartridges into the same code version. `-c` takes a comma-separated list of the cartridges to include, and `--activate` goes on the last batch only, because activating earlier would put a half-uploaded version live:
 
 ```bash
-b2c code deploy -v build-1234 -c app_storefront_base,plugin_a,plugin_b
-b2c code deploy -v build-1234 -c plugin_c,plugin_d --activate
+b2c code deploy --code-version build-1234 -c app_storefront_base,plugin_a,plugin_b
+b2c code deploy --code-version build-1234 -c plugin_c,plugin_d --activate
 ```
 
 The CLI does the same thing internally now. I could not find Salesforce documenting this as a procedure, so I would treat it as a legacy trick for when you cannot upgrade.
@@ -145,7 +154,7 @@ Separating the upload from the activation helps too: deploy without `--activate`
 sfcc-ci is deprecated, and `@salesforce/b2c-cli` replaces it. Three changes matter in a pipeline:
 
 1. **Deploy from source, not an archive.** `sfcc-ci code:deploy <archive>` took your ZIP. `b2c code deploy` builds the archive from local cartridge source itself, which is what makes the splitting possible. It also means the archive name no longer decides the code version: pass `-v`/`--code-version` (or set `SFCC_CODE_VERSION`), because without one the upload goes into the active code version.
-2. **Authenticate with environment variables.** Set `SFCC_SERVER`, `SFCC_CLIENT_ID`, and `SFCC_CLIENT_SECRET` instead of running `client:auth` first. `--activate` and `--reload` also need the short code and tenant ID (`SFCC_SHORTCODE`, `SFCC_TENANT_ID`). The API client needs the `sfcc.scripts.rw` scope for `--activate`, and an entry under `Administration > Organization > WebDAV Client Permissions` if it also does the WebDAV upload. If your pipeline still logs in with an Account Manager username and password, [the MFA post](/account-manager-mfa-broke-sfcc-cicd/) explains why that stopped working.
+2. **Authenticate with environment variables.** Set `SFCC_SERVER`, `SFCC_CLIENT_ID`, and `SFCC_CLIENT_SECRET` instead of running `client:auth` first. `--activate` and `--reload` also need the short code and tenant ID (`SFCC_SHORTCODE`, `SFCC_TENANT_ID`). The API client needs the `sfcc.scripts.rw` scope and the tenant scope (`SALESFORCE_COMMERCE_API:<tenant_id>`) for `--activate`, and an entry under `Administration > Organization > WebDAV Client Permissions` if it also does the WebDAV upload. A pipeline that only uploads can skip the API client and use a Business Manager username with a WebDAV access key (`SFCC_USERNAME`, `SFCC_PASSWORD`) instead. If your pipeline still logs in with an Account Manager username and password, [the MFA post](/account-manager-mfa-broke-sfcc-cicd/) explains why that stopped working.
 3. **Send staging uploads to the new host with a certificate.** On current Hyperforce staging (Hyperforce being Salesforce's newer cloud infrastructure), a code upload needs an mTLS client certificate, a `.p12` file that proves which client is connecting, on top of your API credentials. It goes to the `staging-<realm>-<customer>.demandware.net` host, because the old `cert.staging` hostname is deactivated, and `--selfsigned` is no longer needed. The GitHub Action takes the certificate through a `certificate-base64` input from v2.2.0, and the [Hyperforce guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/hyperforce.html) covers the setup. `NODE_OPTIONS=--openssl-legacy-provider` was a workaround for sfcc-ci on the old setup, and I have not tested whether it still matters.
 
 For the history of the tools, [the CLI roundup](/helpful-salesforce-b2c-commerce-cloud-cli-tools/) gives the 2023 picture.
