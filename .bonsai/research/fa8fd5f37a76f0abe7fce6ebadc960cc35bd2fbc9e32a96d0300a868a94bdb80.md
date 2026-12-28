@@ -18,19 +18,18 @@ format_available:
   - detailed
 tier: standard
 ttl: 
-fetched_at: 2026-12-12T07:36:02.518Z
-validated_at: 2026-12-12T07:36:02.518Z
-stale_after: 2027-01-11T07:36:02.518Z
+fetched_at: 2026-12-28T14:16:17.932Z
+validated_at: 2026-12-28T14:16:17.932Z
+stale_after: 2027-01-27T14:16:17.932Z
 capture_method: route_markdown
 extraction_status: extracted
 extraction_confidence: high
 quality_notes:
   - captured from public Markdown/MDX source: https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/fraud.md
-  - auto-generated tags via keyword extraction
 supplied_at: 
 supplied_by: 
-etag: "7b1fc612cc2d962977018fd0a11faed8"
-last_modified: Fri, 11 Dec 2026 01:26:15 GMT
+etag: "dbc552679fcdee9680943ba54f6fb4a4"
+last_modified: Fri, 25 Dec 2026 01:26:11 GMT
 content_hash: 8a719e3af3a383b3f1afb1da41adaedc486e4905fc225d86495592998eea556a
 token_estimate:
   compressed: 209
@@ -43,12 +42,12 @@ source_doc_url: https://developer.salesforce.com/docs/commerce/b2c-commerce/guid
 search_provider: 
 parent_cache_key: a0d6dcec2471a5ae217f660bd72aff51a1593dcd9500e4b5e9de1869cfc2ee67
 section_anchor: testing-your-app
-section_heading_path: Fraud Commerce Apps (Beta) > Testing Your App
+section_heading_path: Fraud Commerce Apps > Testing Your App
 ---
 
 ## Summary
 
-Fraud Commerce Apps (Beta) > Testing Your App
+Fraud Commerce Apps > Testing Your App
 
 ## Compressed
 
@@ -88,4 +87,4 @@ See [Testing and Validation](/docs/commerce/b2c-commerce/guide/testing-validatio
 
 ## Provenance
 
-Section "Fraud Commerce Apps (Beta) > Testing Your App" of https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/fraud.html (parent a0d6dcec2471a5ae217f660bd72aff51a1593dcd9500e4b5e9de1869cfc2ee67)
+Section "Fraud Commerce Apps > Testing Your App" of https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/fraud.html (parent a0d6dcec2471a5ae217f660bd72aff51a1593dcd9500e4b5e9de1869cfc2ee67)
