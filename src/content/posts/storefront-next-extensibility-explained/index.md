@@ -1,11 +1,9 @@
 ---
 title: 'Storefront Next Extensibility Explained: Extensions, Apps, and UI Targets'
 description: >-
-  Maps Storefront Next's Extensions, UI Targets, and Commerce Apps into one
-  model, with a decision tree for where your integration code actually
-  belongs.
+  Decide where your Storefront Next integration code belongs, with Extensions, UI Targets, action hooks, and Commerce Apps in one clear model.
 date: '2026-07-21T09:00:00.000Z'
-lastmod: '2026-07-21T09:00:00.000Z'
+lastmod: '2026-12-28T15:13:00.000Z'
 url: /storefront-next-extensibility-explained/
 draft: true
 heroImage: storefront-next-extensibility-explained-hero.jpg
@@ -20,160 +18,250 @@ tags:
   - storefront next
   - composable storefront
   - pwa kit
-  - api
+  - scapi
 author: Thomas Theunen
 takeaways:
-  - "Maps Extensions, UI Targets, and Commerce Apps into one extensibility model with a working mental picture"
-  - "Explains the Path A versus Path B decision and the Capital-A versus lowercase-a Adapter distinction"
-  - "Walks through what actually happens on install, from pull request to MRT rebuild, and where the two logging planes split"
+  - "Explains how Extensions, UI Targets, and Commerce Apps fit together and what each one can contain"
+  - "Separates storefront action hooks from the cartridge hooks that run on the B2C Commerce instance"
+  - "Shows how to decide where integration code belongs before you write or install anything"
 ---
 
-"Where did my `overrides/` folder go? Do I just edit files directly now?" I've heard some version of that question from every PWA Kit developer who's opened a Storefront Next repo for the first time. The answer they usually get is "use Extensions," which is true and also completely unhelpful on its own, because you spend the next five minutes discovering that "Extensions" is only one of three words the docs expect you to already understand. Then someone mentions Commerce Apps. Then UI Targets. Then an adapter interface, and an Extension Registry, and "Path A versus Path B" gets dropped into a Slack thread like everyone's supposed to know what that means.
+You open your first Storefront Next repository, your habits come from PWA Kit (Salesforce's earlier React framework for headless storefronts), and you go looking for the `overrides/` folder. It isn't there. There's a `src/extensions/` folder instead, someone mentions UI Targets, someone else says "just make it a Commerce App", and you still only want to put a loyalty badge on the product page.
 
-Nobody draws the map in one place. So let's draw it.
+So where does that code go?
 
-## The Three Layers
+The short answer: **an Extension is how a reusable feature gets into the storefront, a UI Target is where it shows up, and a Commerce App is how you package a feature for installation, with a backend if it needs one**.
 
-Storefront Next's extensibility model has three pieces, and they stack. Each one exists to answer a different question.
+That backend runs somewhere else. Your storefront is a React application on its own server. The B2C Commerce instance is the Salesforce-hosted environment behind it, with the catalogue, the baskets, the orders, and Business Manager (the admin interface). Code that runs on the instance ships in a cartridge, the same kind you know from SFRA (the older Storefront Reference Architecture). The storefront talks to the instance through SCAPI, the Salesforce Commerce API.
 
-- **Extensions** answer "where does my front-end code live and how does it get into the build?"
-- **UI Targets** answer "which named slots on which pages can code render into?"
-- **Commerce Apps** answer "how do I package and distribute an integration that needs more than front-end components?"
+## Is `src/extensions/` the New `overrides/`
 
-```mermaid
-flowchart TD
-    A["Extension\nsrc/extensions/{id}/\nReact components + target-config.json"] -->|"declares components for"| B["UI Target\nnamed slot on a page:\nPDP, PLP, Cart, Checkout..."]
-    B -->|"rendered at"| C["Vite build\ncompile-time, baked into the bundle"]
-    D["Commerce App\ncommerce-app.json manifest"] -->|"contains"| A
-    D -->|"contains"| E["ECOM cartridge\ncustom SCAPI, hooks, jobs"]
-    D -->|"contains"| F["Extension point hook\nsfcc.app.tax.calculate, sfcc.app.shipping.calculate..."]
-    F -->|"registered in"| G["Extension Registry\nruntime routing per domain"]
-```
+Not quite.
 
-Extensions are the smallest unit and the direct replacement for `overrides/`. Commerce Apps are a strict superset — everything an Extension can do, plus a cartridge half and, when a domain needs one, an Adapter implementation. UI Targets sit in the middle as the contract both layers render into.
+In PWA Kit, `overrides/` is where you replace a template file with your own version. A Storefront Next Extension is built for adding features that you want to reuse or distribute. Salesforce's [customisation and upgrade guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-component-extend-upgrade.html) says the extension model isn't intended for customising individual built-in templates. The [extensions guide](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-extend.html) goes further: if you plan to use a customisation only once, change your storefront code. The trade-off is cost. An extension brings more files, more configuration and extra release steps, and it repays them when a second storefront or a customer needs the same feature.
 
-### Layer 1: Extensions
+So for the template's own components, you have other options:
 
-An Extension is a folder: `src/extensions/{your-extension-id}/`, living inside the storefront repo. It's React components, built with Vite, declared through TypeScript, styled with Tailwind — the same stack the rest of Storefront Next uses ([React 19, React Router 7 in framework mode, Tailwind, shadcn/ui](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/sfnext-architecture.html)). Storefront Next itself ships several as built-ins — Store Locator, BOPIS (which depends on Store Locator), Multiship, and a handful of demo extensions like Ratings & Reviews and Product Content — which double as reference implementations worth reading before you write your own.
+- **Edit the file and merge upgrades with Git.** Fine for small changes.
+- **Keep your own copies in a separate directory** and point Vite (the build tool) at them with a path alias. Better for heavy rewrites, but you now merge Salesforce's improvements into those copies by hand.
 
-The part that trips people coming from PWA Kit: an Extension doesn't override a file. It registers components into named slots via `target-config.json`. Something like this:
+For the wider move away from PWA Kit (routing, data loading, styling), see [Storefront Next: Architecture and the PWA Kit Migration](/storefront-next-architecture-and-migration-from-pwa-kit/). On this narrower question, anyone who has spent time untangling [cartridge paths and overrides](/sfcc-cartridge-path-overrides-explained/) will recognise the trade-off: a copied file is yours forever.
+
+## Extensions: A Folder With a Manifest
+
+An extension folder can hold more than components. According to the [extensions README in the template](https://github.com/SalesforceCommerceCloud/storefront-next-template/tree/latest/src/extensions), it can also contain:
+
+- `routes/`, where each file becomes a new route.
+- `locales/<locale>/translations.json`, so each extension keeps its own translations.
+- `config.ts` for defaults that reach the browser, and `server-config.ts` for defaults that must not.
+- Context providers (injected into the application root) and action hooks.
+
+> [!WARNING]
+> **Secrets stay out of `config.ts`:** its values end up in `window.__APP_CONFIG__`, where any shopper can read them. Read server-only secrets from `process.env` in server code.
+
+Routes, translations, and config are picked up from where they sit in the folder. Components, context providers, and action hooks have to be registered in `target-config.json`. Here's the one from the template's demo Ratings & Reviews extension, trimmed to two entries:
 
 ```json
 {
-  "extensionId": "loyalty-badge",
-  "targets": {
-    "product-detail.summary.badges": {
-      "component": "./components/LoyaltyBadge"
+  "components": [
+    {
+      "targetId": "sfcc.pdp.reviews.section",
+      "path": "extensions/ratings-reviews/components/target/reviews-section-target.tsx",
+      "order": 0
     },
-    "cart.line-item.actions": {
-      "component": "./components/LoyaltyRedeemButton"
+    {
+      "targetId": "sfcc.pdp.reviews.rating",
+      "path": "extensions/ratings-reviews/components/target/reviews-summary-target.tsx",
+      "order": 0
     }
-  }
+  ]
 }
 ```
 
-No file gets copied, no file gets owned forever. You declare intent — "render this component here" — and the build wires it up. That's the whole model, and it's also the whole reason template upgrades stop being a merge-conflict exercise: your Extension code lives in its own folder, separate from the template code it renders alongside, so a Storefront Next version bump doesn't touch your files the way an SFRA (Storefront Reference Architecture, B2C Commerce's older server-side storefront) cartridge override or a PWA Kit `overrides/` copy did.
+Each entry says: render this file in that slot. `order` settles who goes first when two extensions want the same one, so don't give them the same number.
 
-One nuance the docs don't spell out: declaring a component in `target-config.json` gets you rendered into a slot, but it doesn't automatically give that slot everything it needs to function. If your component needs a context provider — a cart context, a locale context, something the surrounding page tree doesn't already supply at that exact point — you may still need to wire that up yourself around the surface. Extensions aren't fully plug-and-play just because the slot exists.
+The template ships with working examples: Store Locator, Buy Online Pickup In Store, Multiship, and a set of demo extensions that return mock data. Mind the dependencies. In the template's `config.json`, pickup in store depends on both Store Locator and Multiship. You add one with `pnpm sfnext extensions install` and take one out with `pnpm sfnext extensions remove` ([CLI reference](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/sfnext-cli.html)). In SDK `1.5.0`, `install` also stops if the Cursor CLI (`cursor-agent`) isn't on your machine, because some of the template's extensions ship their install steps as instructions for an AI agent.
 
-<!-- TODO verify: could not confirm in current official docs that OCAPI/SCAPI-style before/after/modify lifecycle hooks ship inside a Storefront Next Extension folder rather than the cartridge half of a Commerce App; re-check before publish or cut this paragraph. -->
+But an extension isn't always sealed off from the core code. The folder holds only new files. When a feature needs a change elsewhere (a footer link, say), that edit lives in a template file between `@sfdc-extension` comment markers. Template `2026.11.0` has about 60 TypeScript files outside `src/extensions/` with such markers, not counting tests and stories. Those edits can still conflict when you upgrade.
 
-### Layer 2: UI Targets
+## UI Targets: The Slots
 
-PDP (product detail page), PLP (product listing page), cart, checkout, My Account, content pages — that's the UI Target inventory today, and it only grows. Each one is a named anchor point the storefront template exposes: a fixed list of "here's a place on this page where something can render." Extensions and Commerce Apps both target the same inventory; there's no separate slot system for one versus the other.
+A UI Target is a `<UITarget targetId="..." />` element in the storefront code. It holds no business logic. At build time, a Vite plugin reads every `target-config.json` and [puts the registered components in place](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/architecture.html). Nothing is injected at runtime, so **a change to a target means a new build**.
 
-The thing to unlearn if you're coming from a domain-driven mindset: **surface areas aren't domains**. A single "feature" can span a dozen UI Targets across five different pages, and one Commerce App can freely declare components against all of them. A loyalty programme touches the PDP badge, the cart line item, the checkout summary, and the order confirmation page — four UI Targets, one coherent feature, zero need to pretend it's four separate integrations.
+Platform targets are named `sfcc.{surface}.{domain}.{feature}`, although not every ID follows that to the letter (`sfcc.header.before.cart`, for one). Partners and customers can add targets of their own under a different prefix.
 
-Business Manager already lets merchants turn individual storefront extensions within an app on or off — the Shipping domain, for example, ships separate extensions for Delivery Estimation and Shipping Options & Calculations so a merchant can enable only what they need. <!-- TODO verify: current docs confirm feature/extension-level toggles, not confirmed per-individual-UI-Target-component granularity within a single extension; re-check before publish. --> Either way, flipping a toggle still means a rebuild. It's a compile-time system end to end; nothing about a BM toggle makes the render decision happen at runtime.
+In that pattern, the surface is the area of the storefront, such as the product page (`pdp`) or the cart. Don't confuse it with a business domain such as tax or loyalty. Loyalty is one domain, yet one loyalty feature can register components on the product page, the cart, My Account, and the registration form, all from one `target-config.json`.
 
-If the UI Target you need doesn't exist on the page you're targeting, that's a gap to file against the template, not a reason to invent a parallel extensibility mechanism. Complaining loudly (politely) in the right forum gets a new slot added faster than working around its absence ever will.
+Which target you pick on a surface matters too. Some targets wrap the template's default markup, and some have `.before` and `.after` siblings. When you register on a wrapping target, the build plugin (`@salesforce/storefront-next-dev`, checked at version `1.5.0`) passes that default markup to your component as `children`. Don't render `children` and the default is gone. So if you only want to add something next to the order subtotal, `sfcc.orderSummary.subtotal.after` is a safer pick than `sfcc.orderSummary.subtotal`.
 
-### Layer 3: Commerce Apps
+Don't work from a list in a blog post, this one included. Run `pnpm extensions:list` in your own project. In template `2026.11.0` it reports more than 140 targets. Checkout, order summary, My Account, and the product page take the largest share. The published documentation can drift from the code: the [Supported Domains](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/supported-domains.html) page lists `sfcc.pdp.reviews.summary` and `sfcc.pdp.reviews.list`, and template `2026.11.0` has a `<UITarget>` for neither. Register a component on an ID that isn't there and the build fails. Your repository wins.
 
-Zoom out one more layer and you get the Commerce App: the packaged, installable distribution format, and a strict superset of an Extension — never a different thing. A Commerce App can contain, in any combination:
+## Two Kinds of Hooks
 
-- The same `src/extensions/{app-id}/` front-end structure, same `target-config.json`, same UI Targets, no different from a hand-rolled Extension.
-- An ECOM cartridge — the server-side code module that runs on the B2C Commerce instance itself, not in the browser: custom SCAPI endpoints, integration hooks, data models, custom objects, jobs. It's the half nothing purely front-end can reach.
-- Capital-A Adapter implementations, for the handful of domains where Salesforce defines the contract.
-- Business Manager configuration surfaces, task lists, and the manifest (`commerce-app.json`) that identifies the app, its version, and its publisher.
+A hook is a named moment at which your function gets called, so you can add logic without editing the code that calls it. React's `use...` hooks aside, the word now means two different things, running on two different machines.
 
-Everything an Extension does, a Commerce App can also do. The reverse isn't true. That asymmetry is the whole reason "Extension or Commerce App?" is the wrong first question to ask about an integration — more on that next.
+**Action hooks** ship in the extension folder and run in the storefront server while a checkout action is being processed. **SCAPI hooks and app extension points** (the Commerce App kind, covered in the next section) ship in a cartridge and run on the B2C Commerce instance.
 
-## Path A vs Path B: The Question That Actually Matters
+Action hooks are declared next to your components:
 
-Forget "Extension vs Commerce App" as your starting question. The question that actually decides your architecture is: **does this integration need to participate in server-side logic, custom SCAPI, or an orchestrated flow like tax or shipping calculation — or is it purely front-end components in page slots?**
+```json
+{
+  "components": [],
+  "actionHooks": [
+    {
+      "hookId": "sfcc.checkout.fraud.beforePlace",
+      "handler": "extensions/my-extension/hooks/fraud-check.ts",
+      "order": 0
+    }
+  ]
+}
+```
+
+In template `2026.11.0` there are [eight hook IDs](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.html), and all of them sit in checkout: after contact info, after the shipping address, after fetching and after selecting shipping methods, after payment submission, and before and after placing the order. The handlers for one ID run one after the other in ascending `order`, each with a five-second limit.
+
+Not every order passes all eight. A payment extension that brings its own place-order flow skips the three around order placement. Zero-total orders skip the two before it, if you switch on `checkout.allowZeroTotalOrders` (off by default).
+
+A handler is the default export of the file named in `handler`. It receives a context object with `data` (here, the basket) and `actionContext` (what you need to call APIs from the storefront server). This `fraud-check.ts` uses a made-up order limit where your fraud service call would go:
+
+```ts
+import { ActionHookError, type ActionHookContext } from '@/targets/action-hook.server';
+
+export default async function fraudCheck(context: ActionHookContext<{ basket: { orderTotal?: number } }>) {
+  if ((context.data.basket.orderTotal ?? 0) > 5000) {
+    throw new ActionHookError(
+      'We could not place this order. Please contact support.', // the shopper sees this
+      'sfcc.checkout.fraud.beforePlace',
+      'placeOrder',
+    );
+  }
+
+  return context;
+}
+```
+
+A handler returns the context, changed or not. To stop the shopper, it throws `ActionHookError` (too late on `afterPlaceOrder`: the order already exists, and the template only logs a warning). An unexpected error or timeout is another story: on `fraud.beforePlace` and `payments.beforePlaceOrder` it fails the action, while on the other six it's logged and checkout carries on. So a fraud check that times out just before the order is placed stops that order.
+
+The template's README has a good rule of thumb. If the logic belongs to this storefront's checkout flow, write an action hook. If it must apply to every client calling the API, put it in a [SCAPI hook](/how-to-use-ocapi-scapi-hooks/), because another client never runs your storefront's action hooks.
+
+## Commerce Apps: The Package
+
+A Commerce App Package (CAP) is a zip with a manifest (`commerce-app.json`), a post-install task list, `README.md`, translations, an icon, and then whatever the feature needs. Salesforce [describes three shapes](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/architecture.html): storefront only, backend only, or both.
+
+So it doesn't have to contain both halves. In the [public app registry](https://github.com/SalesforceCommerceCloud/commerce-apps), the Avalara Tax package has a site cartridge (code for the shops on the instance, which Business Manager calls sites), a Business Manager cartridge (code that extends the admin interface), and import data, but no storefront folder. The Noibu `1.0.0` package is the opposite: a storefront extension and no cartridge.
+
+Every app belongs to a domain, such as tax, shipping, or loyalty. For a few of them, Salesforce defines an **extension point**: a hook with a fixed name, input, and expected result, which the platform calls at a set moment. A classic cartridge integration can't register one. Here's the `hooks.json` shape for a tax app:
+
+```json
+{
+  "hooks": [
+    { "name": "sfcc.app.tax.calculate", "script": "./hooks/taxCalculate" },
+    { "name": "sfcc.app.tax.commit", "script": "./hooks/taxCommit" },
+    { "name": "sfcc.app.tax.cancel", "script": "./hooks/taxCancel" }
+  ]
+}
+```
+
+Each script exports a function named after the last segment (`calculate`, `commit`, `cancel`). The platform [routes these through the Extension Registry](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.html) rather than the cartridge path. That registry lives on the instance and has nothing to do with your `src/extensions/` folder. It keeps track of which app provides a domain, and the platform calls only that one.
+
+One naming trap: Salesforce calls these domain contracts "adapter interfaces", but `adapter` is also an ordinary code pattern (the Noibu package has an `adapters/noibu-adapter.ts` file). The first is a server-side contract that the Extension Registry resolves. The second is TypeScript in your storefront. Ask which one a colleague means before you estimate anything.
+
+Those three tax hooks don't fail alike, so read the contract:
+
+- **`calculate`** runs on every basket change. Returning an error status (`Status.ERROR`, from `dw.system.Status`) and throwing an exception both block the basket operation.
+- **`commit`** runs right after the order is created, **`cancel`** when an order fails or is cancelled. These two only block when you throw. `Status.ERROR` is logged as a warning.
+
+> [!WARNING]
+> **An old calculate hook can bypass your tax app:** SFRA's default `calculate.js` (the script behind the `dw.order.calculate` hook) calls the old tax and shipping hooks itself, so the platform never gets to your app's hook. SiteGenesis, the storefront before SFRA, and custom `dw.order.calculate` hooks can do the same. The install shows a warning but continues, so [update `calculate.js`](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html) to use `TaxMgr.applyTax` and `ShippingMgr.applyShipping`.
+
+A SCAPI-based storefront also needs hook execution switched on, or app hooks won't run. Go to **Administration > Global Preferences > Feature Switches** and check **Enable Salesforce Commerce API Hook Execution**, which is off by default.
+
+{{< img-caption src="scapi-hook-execution-feature-switch.png" alt="A screenshot of the Enable Salesforce Commerce API Hook Execution switch, unchecked, with Default Value: false." caption="The checkbox shows the current state and the text beside it the default, so check both on each instance." link="scapi-hook-execution-feature-switch.png" >}}
+
+## Which Domains Can You Build For
+
+Tax, shipping, payment, fraud, and gift card allow one installed app per site; the other domains allow several. Only a handful have an extension point for your cartridge to implement, and Salesforce's own pages disagree on which of those are live. This is where things stood on 28 December 2026:
+
+- **Tax:** live.
+- **Order management:** live according to the [architecture page](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/architecture.html), while the [reference page](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html) still says only tax is.
+- **[Payment](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/payment.html), [fraud](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/fraud.html), and [gift card](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/giftcard.html):** [announced as Beta](https://help.salesforce.com/s/articleView?id=release-notes.rn_b2c_payment_gift_cards_fraud.htm&release=264&type=5), behind a toggle that Salesforce has to enable for you.
+- **Shipping:** unclear. The Script API [documents the hooks](https://developer.salesforce.com/docs/commerce/b2c-commerce/references/b2c-script-api/dw.order.hooks.ShippingHooks.html), with `sfcc.app.shipping.calculate` behind a `ShippingAppHooksEnabled` toggle, but the architecture page doesn't list shipping as live. Ask Salesforce before you build against it.
+- **Everything else:** no extension point. You have storefront components, plus your own custom SCAPI (an API endpoint you write yourself, in a cartridge) if you need data.
+
+What you can install is a separate question. Look at your own instance under **Merchant Tools > (site) > Commerce Apps > App Catalog**, then **Browse All Apps**. On a version 27.1 sandbox, the catalogue had shipping and payment apps but no loyalty domain.
+
+{{< img-caption src="app-catalog-discover-new-apps.png" alt="A screenshot of Discover New Apps with domain and publisher filters and tax and shipping app tiles." caption="A tile is no guarantee that every extension point in its domain is live. The Custom ones are placeholders for your own APIs." link="app-catalog-discover-new-apps.png" >}}
+
+## Path A or Path B
+
+Two labels make planning easier (they aren't Salesforce terms). **Path A** stays entirely in the storefront. **Path B** needs server-side code on the instance. Settle this first, because Path B adds a cartridge, a code version (a folder of cartridges, of which the instance runs the active one), and a second deployment to your plan. It can also add jobs, the scheduled tasks that run on the instance.
 
 ```mermaid
 flowchart TD
-    Q["What does the integration need to do?"] --> A["Only render UI components\ninto existing page slots"]
-    Q --> B["Needs server-side logic, custom SCAPI,\nor a Salesforce-defined Adapter contract"]
-    A --> PA["Path A\nExtension is enough\nno cartridge, no domain proposal needed"]
-    B --> PB["Path B\nneeds the ECOM cartridge\ntherefore ships as a Commerce App"]
-    PB --> C{"Does it contend with other providers\nfor the same lifecycle moment?\n(tax, payment, shipping...)"}
-    C -->|"yes"| D["Implement the platform-defined\nextension point, registered in the Extension Registry"]
-    C -->|"no"| E["Custom SCAPI + cartridge hooks\nno platform-defined extension point needed"]
+    Q{"Does the feature need code\non the B2C Commerce instance?"}
+    Q -->|"no: Path A"| R{"Reused across projects\nor shipped to customers?"}
+    R -->|"no"| S["Change the storefront code"]
+    R -->|"yes"| T["Extension\nUI Targets and action hooks"]
+    Q -->|"yes: Path B"| U{"Is there an app extension point\nfor this job?"}
+    U -->|"yes"| V["Commerce App\nimplements sfcc.app hooks"]
+    U -->|"no"| W["Cartridge\ncustom SCAPI, SCAPI hooks, jobs"]
 ```
 
-- **Path A** — a CMS connector dropping rich content into the PDP, a DAM widget rendering enrichment images, a reviews carousel, a promotional banner engine. All UI, all rendered through UI Targets, no reason to touch a cartridge. This is most third-party front-end integrations, and it doesn't need a domain proposal, because there's no Salesforce-owned contract involved.
-- **Path B** — tax calculation, payment processing, shipping rate lookup: anything that has to plug into basket or order orchestration at a specific lifecycle moment, and anything where more than one ISV (independent software vendor — a third-party integration provider) might legitimately want to be "the" provider for that moment on a given site. That's where the cartridge half, and often a platform-defined extension point, becomes non-negotiable.
+One wrinkle: action hooks are registered in a `target-config.json` under `src/extensions/`. A one-off checkout rule that uses one still gets a small extension folder, even though nobody will ever reuse it.
 
-The domain list is a rollout sequence, not a closed enumeration. Salesforce's Commerce App domain registry currently lists ten domains — `tax`, `payment`, and `shipping` (grouped as "Providers," where competing apps show up as alternative choices under one Business Manager tile) plus `gift-cards`, `ratings-and-reviews`, `loyalty`, `search`, `address-verification`, `analytics`, and `approaching-discounts` (grouped as "Additional Setup") — with more (including Fraud and Marketing & TOS Consent) on Salesforce's published roadmap. <!-- TODO verify: confirm domain registry list and wave timing against the latest Supported Domains page before publish, since this is an active rollout and subject to Salesforce's safe-harbor caveat --> A new formal domain only gets a platform-defined extension point when it's genuinely required: basket/order orchestration, contention between providers at the same moment, a canonical interface multiple ISVs need to implement against. If your integration is Path A, you don't need to fit an existing domain and you don't need to lobby for a new one. You just target UI Targets.
+A reviews carousel fed by an API you already have is Path A. A tax provider is Path B with an extension point. A loyalty integration that needs its own points endpoint on the instance is Path B with a custom SCAPI. You can package it as a Commerce App, but [click-to-install in Business Manager needs a registry listing](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/private-commerce-apps.html); a private app goes in through the CLI or the job API.
 
-## Capital-A Adapters vs lowercase-a adapters
+For the rest of what stays on the instance (jobs, preferences, services), see [What Still Runs on the SFCC Backend in Storefront Next](/what-still-runs-on-the-sfcc-backend-in-storefront-next/).
 
-This is the naming collision that causes the most confusion, and it's worth fixing once so it stays fixed.
+## What Happens When You Click Install
 
-**Capital-A Adapters** are Salesforce-defined, per-domain extension point contracts — Tax is the first domain with one, implemented as hook scripts like `sfcc.app.tax.calculate`, `sfcc.app.tax.commit`, and `sfcc.app.tax.cancel`. They're implemented in ecom script API, live in the cartridge half of a Commerce App, and get resolved through a runtime Extension Registry that routes each call to whichever installed app is the registered provider for that domain on that site — not by cartridge path scanning. Domain isolation here is deliberate — a Commerce App implements a domain-specific extension point (`sfcc.app.tax.calculate`) rather than the shared legacy hook (the old `dw.order.calculateTax`), which is exactly what stops two tax integrations from silently fighting over the same hook. Other domains, like Shipping and Fraud, get their own extension point contracts as Salesforce ships them.
-
-**lowercase-a adapters** are just a code pattern — interface, provider, factory — used internally in the Storefront Next React layer. You'll see it in the template's product-content code: an interface for fetching product content, a couple of provider implementations behind it, a factory that picks one. It's a perfectly fine pattern to reuse inside your own Extension. It is not a platform contract, nothing registers it anywhere, and the Extension Registry has never heard of it.
-
-If someone says "adapter" in a Storefront Next conversation, ask which one they mean before you plan around it. The two words look identical and solve completely different problems.
-
-## What Actually Happens on Install
-
-The wrong assumption almost everyone brings to this, in some flavour, is "Business Manager pushes the change live." It doesn't.
+Clicking Install changes your instance straight away. Your storefront code changes only after a developer merges and deploys.
 
 ```mermaid
 sequenceDiagram
-    participant Merchant as "Merchant (Business Manager)"
-    participant Registry as "Commerce App Registry"
-    participant Repo as "Storefront repo (GitHub)"
-    participant Dev as "Developer"
-    participant MRT as "MRT pipeline"
+    participant M as Merchant
+    participant P as B2C Commerce install job
+    participant R as Storefront repository
+    participant D as Developer
+    participant S as Storefront environment
 
-    Merchant->>Registry: Discover and configure a Commerce App
-    Registry->>Repo: Open a pull request (frontend extension + cartridge)
-    Repo->>Dev: PR awaits review
-    Dev->>Repo: Review and merge
-    Repo->>MRT: Trigger build and deploy
-    MRT->>MRT: Vite build bakes Extension into bundle
-    Note over MRT: ECOM cartridge side lands via an IMPEX job
+    M->>P: Install the app for a site
+    P->>P: Deploy cartridges and update cartridge paths
+    P->>P: Run import data
+    P->>R: Open a pull request, when requested
+    D->>R: Review, test and merge
+    R->>S: Build and deploy
+    M->>P: Complete the configuration tasks
 ```
 
-A Commerce App install, whether started by clicking Install on a tile in the Business Manager Cart & Checkout Hub or by running `b2c cap install` from the CLI, issues a pull request into the merchant's storefront repo — both the React/Storefront Next side and the ECOM cartridge side. A developer reviews and merges it, same as any other PR. The storefront then goes through the normal Managed Runtime (MRT) build-and-deploy pipeline — MRT is Salesforce's hosting service for the storefront application. The cartridge half goes in through an IMPEX job — an XML-based data import mechanism B2C Commerce has used for cartridge deployment for years. There is no live injection path where Business Manager pushes a component straight into a running MRT environment; the repo is always the source of truth, and the compile step always happens.
+The job deploys cartridges to the active code version, adds them to the cartridge paths, and runs the import data, so all of it lands on the instance before anyone has reviewed the storefront code. That code arrives on a branch named `commerce-app-install/{app-name}/{version}/{site-id}`. The app only becomes `CONFIGURED` once the merchant finishes its task list, and that is when its extension point hooks start running.
 
-What the BM-driven flow buys you over hand-authoring an Extension is the guided UX around that same mechanism: discovery in the Commerce App Registry, a `tasksList.json`-driven configuration wizard, the automated pull request done for you instead of by hand. The back-end mechanics — PR, review, rebuild, redeploy — are identical either way. If the merchant's storefront repo isn't wired up for the automated PR flow (no GitHub integration configured), `b2c cap pull` downloads the installed app package so the frontend extension and cartridge can be integrated manually through normal source control instead.
+How you install changes who asks for the pull request:
 
-## Is This Just PWA Kit 4.0?
+- **Business Manager:** [Salesforce creates the pull request](https://help.salesforce.com/s/articleView?id=cc.b2c_install_commerce_app.htm&type=5) for you. If you created the storefront with local code, [connect it to a GitHub repository](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-github-connect.html) first. Salesforce lists that as a prerequisite for installing Commerce Apps.
+- **CLI:** run `b2c cap validate`, `b2c cap package`, and `b2c cap install`. The pull request is opt-in with `--create-pr`.
 
-Real question from the community, and Salesforce has answered it directly: no, and there's no codemod that flips the switch. It's a full architectural refactor — [React Router 7 in framework mode instead of PWA Kit's programmatic routing, Vite instead of Webpack, Tailwind instead of Chakra, route loaders and Suspense instead of fetch-on-render hooks with TanStack Query, httpOnly cookies instead of client-stored tokens](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/sfnext-pwa-overview.html). Migration tooling exists and is genuinely useful for guiding the rewrite, but it guides — it doesn't port your `overrides/` folder into `src/extensions/` for you.
+No GitHub connection? `b2c cap pull` downloads the installed package so you can commit the files yourself.
 
-There's also no deprecation clock forcing anyone's hand. PWA Kit's own support policy guarantees security patches for a minimum of [24 months after each major version's GA](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/pwa-kit-overview.html), with no stated end date beyond that, and SFRA — considerably older than PWA Kit — is still fully supported today. If you're on PWA Kit and stable, Storefront Next is a decision you get to make on your own timeline, not one that's being made for you. I covered the broader architecture and migration trade-offs in more depth in {{< when-published target="/storefront-next-architecture-and-migration-from-pwa-kit/" display="inline" >}}[Storefront Next: Architecture and the PWA Kit Migration](/storefront-next-architecture-and-migration-from-pwa-kit/){{< /when-published >}}{{< when-unpublished target="/storefront-next-architecture-and-migration-from-pwa-kit/" display="inline" >}}a companion piece on the broader architecture and migration trade-offs{{< /when-unpublished >}}; this post is specifically the extensibility half of that picture.
+Three things to put in your release plan:
 
-The extensibility shift specifically is the headline change worth internalising: `overrides/` meant copying a file and owning every future merge conflict with the template forever. Extensions mean declaring components into slots the template defines, with your code living in its own folder the template never touches. That's not a smaller version of the same idea — it's a different relationship between your code and Salesforce's.
+- **Production needs two deployments.** Replication, the way B2C Commerce copies code and data from staging to production, moves the cartridges but [not your storefront repository](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/post-publication.html). Deploy that one separately. Replication also skips service configurations and credentials (the API keys and passwords for external systems), so set those up on production yourself.
+- **Uninstall leaves the storefront code behind.** You [remove the extension files by hand](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html).
+- **There are no in-place upgrades yet.** You uninstall the old version and install the new one.
 
-## Debugging Across Two Logging Planes
+Merchants can also [turn components on and off per surface](https://help.salesforce.com/s/articleView?id=cc.b2c_commerce_app_storefront_display.htm&type=5) in the App Catalog, for apps that support it. For Storefront Next, that isn't live switching: the toggle opens a pull request against `target-config.json` that you have to merge and deploy (Salesforce Payments is the documented exception). Under the hood, each toggle controls one UI Target, and the app declares them in `adminComponents.json`. Toggle changes aren't allowed on production instances.
 
-> [!NOTE]
-> MRT/storefront logging and SCAPI/cartridge logging are two separate planes today, and there's no unified single-pane view across storefront action hooks, SCAPI, and cartridge hooks yet. Use correlation IDs to stitch a request together across the boundary: SCAPI accepts a `correlation-id` header and echoes it back, and also stamps an `sfdc_correlation_id` on the response. B2C Commerce 26.6 turns on automatic verbose logging, without you having to set a header at all, for two conditions: SCAPI requests where a remote service call to a third party errors, and SCAPI requests ending in a 4xx/5xx response caused by hook execution errors. On the cartridge side, debugging works exactly like any other SFCC cartridge — Prophet extension or the B2C DX VS Code debugger, your choice.
+## Following a Request Across Both Sides
 
-## The Decision Tree
+With code on two machines, you need an ID that you can search for on both.
 
-Given an integration brief, here's the short version of what to reach for:
+On the API side, send a `correlation-id` header to SCAPI and [it comes back on the response](https://developer.salesforce.com/docs/commerce/commerce-api/guide/scapi-logs-request-tracking.html), next to SCAPI's own `sfdc_correlation_id`. Keep both. You look them up in Log Center, Salesforce's search tool for instance logs, where either ID is found with a query on the `externalID` field: `externalID:(your-id)`.
 
-- **Only rendering UI into existing pages?** Write an Extension. Path A. No cartridge, no domain proposal, no Commerce App packaging required — though you can still ship it as a Commerce App purely for distribution if that's your go-to-market plan.
-- **Need server-side logic, a custom SCAPI endpoint, or a job, but nothing that contends with another provider for the same lifecycle moment?** Commerce App with a cartridge, custom extension points, no Capital-A Adapter needed.
-- **Competing to be the active provider for tax, payment, shipping, or a similar orchestrated moment?** Commerce App with a Capital-A Adapter implementation, resolved through the Extension Registry.
-- **Not sure which slot or domain applies?** Check the current UI Target inventory and the published domain list before assuming you need a new one of either — most gaps are Path A gaps, not architecture gaps.
+If the log entry says too little, repeat the request with the header `sfdc_verbose: true` (it's rate limited). Since 26.6, B2C Commerce can also log that extra detail by itself when a remote service call errors or a hook causes a 4xx or 5xx response. Salesforce enables this with a toggle during rollout.
 
-None of this requires memorising a glossary before you can reason about it. Extensions declare into slots. UI Targets are the slot inventory. Commerce Apps package everything an Extension can do plus the server-side half. Path A or Path B decides which of those three you actually need — and for most integrations, the honest answer is fewer of them than the docs make it sound like.
+On the storefront side, [logs are structured JSON with a `correlationId`](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-logging.html), taken from an incoming `x-correlation-id` or generated. And the two sides are already connected: in template `2026.11.0`, [the API clients send that same value to SCAPI](https://github.com/SalesforceCommerceCloud/storefront-next-template/blob/latest/src/lib/api-clients.server.ts) as `correlation-id`. So take the `correlationId` from the storefront log line and search for it on `externalID`. For most endpoints your cartridge hook doesn't have to log the ID itself, because its `Logger` messages are tagged with it automatically. A `fetch` you write yourself doesn't get the header.
+
+## Conclusion: So Where Does the Badge Go
+
+Back to that loyalty badge. If it's one badge on one storefront, edit the storefront. If you'll reuse it, give it an extension folder and a line in `target-config.json`. If the points come from logic on the instance, add a cartridge. And if merchants should be able to install the result, with or without that cartridge, make it a Commerce App.
+
+The product page even has a slot waiting for it: `sfcc.pdp.loyalty.points`. But run `pnpm extensions:list` in your own repository before you promise it to anyone!
