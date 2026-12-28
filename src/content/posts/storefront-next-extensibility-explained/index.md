@@ -2,10 +2,10 @@
 title: 'Storefront Next Extensibility Explained: Extensions, Apps, and UI Targets'
 description: >-
   Decide where your Storefront Next integration code belongs, with Extensions, UI Targets, action hooks, and Commerce Apps in one clear model.
-date: '2026-07-21T09:00:00.000Z'
-lastmod: '2026-12-28T15:13:00.000Z'
+date: '2026-12-28T15:19:58.000Z'
+lastmod: '2026-12-28T15:19:58.000Z'
 url: /storefront-next-extensibility-explained/
-draft: true
+draft: false
 heroImage: storefront-next-extensibility-explained-hero.jpg
 heroImageAlt: >-
   Cartoon rhino architect in front of a blueprint showing three layers:
