@@ -3,7 +3,7 @@ title: 'Storefront Next Extensibility Explained: Extensions, Apps, and UI Target
 description: >-
   Decide where your Storefront Next integration code belongs, with Extensions, UI Targets, action hooks, and Commerce Apps in one clear model.
 date: '2026-12-28T15:19:58.000Z'
-lastmod: '2026-12-28T15:19:58.000Z'
+lastmod: '2026-12-28T16:14:47.000Z'
 url: /storefront-next-extensibility-explained/
 draft: false
 heroImage: storefront-next-extensibility-explained-hero.jpg
@@ -57,7 +57,7 @@ An extension folder can hold more than components. According to the [extensions 
 - Context providers (injected into the application root) and action hooks.
 
 > [!WARNING]
-> **Secrets stay out of `config.ts`:** its values end up in `window.__APP_CONFIG__`, where any shopper can read them. Read server-only secrets from `process.env` in server code.
+> **Secrets don't belong in either config file:** `config.ts` ends up in `window.__APP_CONFIG__`, where any shopper can read it. `server-config.ts` stays on the server, but it is a static file in your Git repository, and the build rejects a `process.env` lookup inside it. Read secrets from `process.env` in your server code.
 
 Routes, translations, and config are picked up from where they sit in the folder. Components, context providers, and action hooks have to be registered in `target-config.json`. Here's the one from the template's demo Ratings & Reviews extension, trimmed to two entries:
 
@@ -78,7 +78,7 @@ Routes, translations, and config are picked up from where they sit in the folder
 }
 ```
 
-Each entry says: render this file in that slot. `order` settles who goes first when two extensions want the same one, so don't give them the same number.
+Each entry says: render this file in that slot. `order` only matters when two components share a slot: the lowest number renders first. These two can both be `0` because their slots differ.
 
 The template ships with working examples: Store Locator, Buy Online Pickup In Store, Multiship, and a set of demo extensions that return mock data. Mind the dependencies. In the template's `config.json`, pickup in store depends on both Store Locator and Multiship. You add one with `pnpm sfnext extensions install` and take one out with `pnpm sfnext extensions remove` ([CLI reference](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/sfnext-cli.html)). In SDK `1.5.0`, `install` also stops if the Cursor CLI (`cursor-agent`) isn't on your machine, because some of the template's extensions ship their install steps as instructions for an AI agent.
 
@@ -94,7 +94,7 @@ In that pattern, the surface is the area of the storefront, such as the product 
 
 Which target you pick on a surface matters too. Some targets wrap the template's default markup, and some have `.before` and `.after` siblings. When you register on a wrapping target, the build plugin (`@salesforce/storefront-next-dev`, checked at version `1.5.0`) passes that default markup to your component as `children`. Don't render `children` and the default is gone. So if you only want to add something next to the order subtotal, `sfcc.orderSummary.subtotal.after` is a safer pick than `sfcc.orderSummary.subtotal`.
 
-Don't work from a list in a blog post, this one included. Run `pnpm extensions:list` in your own project. In template `2026.11.0` it reports more than 140 targets. Checkout, order summary, My Account, and the product page take the largest share. The published documentation can drift from the code: the [Supported Domains](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/supported-domains.html) page lists `sfcc.pdp.reviews.summary` and `sfcc.pdp.reviews.list`, and template `2026.11.0` has a `<UITarget>` for neither. Register a component on an ID that isn't there and the build fails. Your repository wins.
+Don't work from a list in a blog post, this one included. Run `pnpm extensions:list` in your own project (with a colon: `pnpm sfnext extensions list` shows your installed extensions instead). In template `2026.11.0` it reports more than 140 targets. Checkout, order summary, My Account, and the product page take the largest share. The published documentation can drift from the code: the [Supported Domains](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/supported-domains.html) page lists `sfcc.pdp.reviews.summary` and `sfcc.pdp.reviews.list`, and template `2026.11.0` has a `<UITarget>` for neither. Register a component on an ID that isn't there and the build fails. Your repository wins.
 
 ## Two Kinds of Hooks
 
@@ -117,9 +117,22 @@ Action hooks are declared next to your components:
 }
 ```
 
-In template `2026.11.0` there are [eight hook IDs](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.html), and all of them sit in checkout: after contact info, after the shipping address, after fetching and after selecting shipping methods, after payment submission, and before and after placing the order. The handlers for one ID run one after the other in ascending `order`, each with a five-second limit.
+In template `2026.11.0` there are [eight hook IDs](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.html), and all of them sit in checkout:
 
-Not every order passes all eight. A payment extension that brings its own place-order flow skips the three around order placement. Zero-total orders skip the two before it, if you switch on `checkout.allowZeroTotalOrders` (off by default).
+| Hook ID (after `sfcc.checkout.`) | Runs | If your handler crashes |
+| --- | --- | --- |
+| `fraud.afterSubmitContactInfo` | After contact info is saved | Checkout continues |
+| `addressVerification.afterSubmitShippingAddress` | After the shipping address is saved | Checkout continues |
+| `shipping.afterMethodsFetch` | After shipping methods are fetched | Checkout continues |
+| `shipping.afterMethodSelect` | After a shipping method is chosen | Checkout continues |
+| `payments.afterSubmitPayment` | After payment details are added | Checkout continues |
+| `fraud.beforePlace` | Before the order is created | The order stops |
+| `payments.beforePlaceOrder` | Before the order is created | The order stops |
+| `payments.afterPlaceOrder` | After the order is created | Checkout continues |
+
+The handlers for one ID run one after the other in ascending `order`, each with a five-second limit. A timeout counts as a crash.
+
+Not every order passes all eight. A payment extension that brings its own place-order flow skips the last three. Zero-total orders skip the two `before` hooks, if you switch on `checkout.allowZeroTotalOrders` (off by default).
 
 A handler is the default export of the file named in `handler`. It receives a context object with `data` (here, the basket) and `actionContext` (what you need to call APIs from the storefront server). This `fraud-check.ts` uses a made-up order limit where your fraud service call would go:
 
@@ -139,7 +152,7 @@ export default async function fraudCheck(context: ActionHookContext<{ basket: { 
 }
 ```
 
-A handler returns the context, changed or not. To stop the shopper, it throws `ActionHookError` (too late on `afterPlaceOrder`: the order already exists, and the template only logs a warning). An unexpected error or timeout is another story: on `fraud.beforePlace` and `payments.beforePlaceOrder` it fails the action, while on the other six it's logged and checkout carries on. So a fraud check that times out just before the order is placed stops that order.
+A handler returns the context, changed or not. To stop the shopper, it throws `ActionHookError` (too late on `payments.afterPlaceOrder`: the order already exists, and the template only logs a warning). The last column of the table covers everything you didn't plan for. So a fraud check that times out on `fraud.beforePlace` stops the order, even if nothing was wrong with it.
 
 The template's README has a good rule of thumb. If the logic belongs to this storefront's checkout flow, write an action hook. If it must apply to every client calling the API, put it in a [SCAPI hook](/how-to-use-ocapi-scapi-hooks/), because another client never runs your storefront's action hooks.
 
@@ -147,9 +160,9 @@ The template's README has a good rule of thumb. If the logic belongs to this sto
 
 A Commerce App Package (CAP) is a zip with a manifest (`commerce-app.json`), a post-install task list, `README.md`, translations, an icon, and then whatever the feature needs. Salesforce [describes three shapes](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/architecture.html): storefront only, backend only, or both.
 
-So it doesn't have to contain both halves. In the [public app registry](https://github.com/SalesforceCommerceCloud/commerce-apps), the Avalara Tax package has a site cartridge (code for the shops on the instance, which Business Manager calls sites), a Business Manager cartridge (code that extends the admin interface), and import data, but no storefront folder. The Noibu `1.0.0` package is the opposite: a storefront extension and no cartridge.
+So it doesn't have to contain both halves. In the [public app registry](https://github.com/SalesforceCommerceCloud/commerce-apps), the Avalara Tax package is backend only. It has a site cartridge for the shops on the instance (Business Manager calls them sites), a Business Manager cartridge that extends the admin interface, and import data. Salesforce's documentation calls that last part IMPEX: XML files with services, jobs, and preferences. The Noibu `1.0.0` package is the opposite: a storefront extension and no cartridge.
 
-Every app belongs to a domain, such as tax, shipping, or loyalty. For a few of them, Salesforce defines an **extension point**: a hook with a fixed name, input, and expected result, which the platform calls at a set moment. A classic cartridge integration can't register one. Here's the `hooks.json` shape for a tax app:
+Every app belongs to a domain, such as tax, shipping, or loyalty. For a few of them, Salesforce defines an **extension point**: a hook with a fixed name, input, and expected result, which the platform calls at a set moment. A classic cartridge integration can't register one. And despite the name, it has little to do with a storefront extension: an extension is a folder in your storefront, an extension point is a hook on the instance. A cartridge lists its hooks in a `hooks.json` file. For a tax app it looks like this:
 
 ```json
 {
@@ -161,7 +174,7 @@ Every app belongs to a domain, such as tax, shipping, or loyalty. For a few of t
 }
 ```
 
-Each script exports a function named after the last segment (`calculate`, `commit`, `cancel`). The platform [routes these through the Extension Registry](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.html) rather than the cartridge path. That registry lives on the instance and has nothing to do with your `src/extensions/` folder. It keeps track of which app provides a domain, and the platform calls only that one.
+Each script exports a function named after the last segment (`calculate`, `commit`, `cancel`). The platform [routes these through the Extension Registry](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/building-your-app.html) rather than the cartridge path (the ordered list of cartridges a site uses). That registry lives on the instance and has nothing to do with your `src/extensions/` folder. It keeps track of which app provides a domain, and the platform calls only that one.
 
 One naming trap: Salesforce calls these domain contracts "adapter interfaces", but `adapter` is also an ordinary code pattern (the Noibu package has an `adapters/noibu-adapter.ts` file). The first is a server-side contract that the Extension Registry resolves. The second is TypeScript in your storefront. Ask which one a colleague means before you estimate anything.
 
@@ -182,7 +195,7 @@ A SCAPI-based storefront also needs hook execution switched on, or app hooks won
 Tax, shipping, payment, fraud, and gift card allow one installed app per site; the other domains allow several. Only a handful have an extension point for your cartridge to implement, and Salesforce's own pages disagree on which of those are live. This is where things stood on 28 December 2026:
 
 - **Tax:** live.
-- **Order management:** live according to the [architecture page](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/architecture.html), while the [reference page](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html) still says only tax is.
+- **Order management:** live according to the [architecture page](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/architecture.html), while the [reference page](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html) still says only tax is. It's [all or nothing](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/connect-third-party-oms.html): leave out one of the four core hooks (`retrieve`, `list`, `cancel`, `return`) and the platform ignores the other three.
 - **[Payment](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/payment.html), [fraud](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/fraud.html), and [gift card](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/giftcard.html):** [announced as Beta](https://help.salesforce.com/s/articleView?id=release-notes.rn_b2c_payment_gift_cards_fraud.htm&release=264&type=5), behind a toggle that Salesforce has to enable for you.
 - **Shipping:** unclear. The Script API [documents the hooks](https://developer.salesforce.com/docs/commerce/b2c-commerce/references/b2c-script-api/dw.order.hooks.ShippingHooks.html), with `sfcc.app.shipping.calculate` behind a `ShippingAppHooksEnabled` toggle, but the architecture page doesn't list shipping as live. Ask Salesforce before you build against it.
 - **Everything else:** no extension point. You have storefront components, plus your own custom SCAPI (an API endpoint you write yourself, in a cartridge) if you need data.
@@ -202,9 +215,16 @@ flowchart TD
     R -->|"no"| S["Change the storefront code"]
     R -->|"yes"| T["Extension\nUI Targets and action hooks"]
     Q -->|"yes: Path B"| U{"Is there an app extension point\nfor this job?"}
-    U -->|"yes"| V["Commerce App\nimplements sfcc.app hooks"]
+    U -->|"yes"| V["Cartridge with sfcc.app hooks\nonly runs inside a Commerce App"]
     U -->|"no"| W["Cartridge\ncustom SCAPI, SCAPI hooks, jobs"]
+    T --> X{"Should it be installable\nas one package?"}
+    W --> X
+    X -->|"yes"| Y["Package it as a Commerce App"]
+    X -->|"no"| Z["Deploy it yourself"]
+    V --> Y
 ```
+
+Where the code runs and how you ship it are separate questions. A Commerce App can sit at the end of either path, and Path B often comes with a storefront extension of its own. Only an `sfcc.app` hook leaves you no choice, because it runs nowhere else.
 
 One wrinkle: action hooks are registered in a `target-config.json` under `src/extensions/`. A one-off checkout rule that uses one still gets a small extension folder, even though nobody will ever reuse it.
 
@@ -242,9 +262,10 @@ How you install changes who asks for the pull request:
 
 No GitHub connection? `b2c cap pull` downloads the installed package so you can commit the files yourself.
 
-Three things to put in your release plan:
+Four things to put in your release plan:
 
-- **Production needs two deployments.** Replication, the way B2C Commerce copies code and data from staging to production, moves the cartridges but [not your storefront repository](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/post-publication.html). Deploy that one separately. Replication also skips service configurations and credentials (the API keys and passwords for external systems), so set those up on production yourself.
+- **Production needs two deployments.** Replication, the way B2C Commerce copies code and data from staging to production, moves the cartridges but [not your storefront repository](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/post-publication.html). Deploy that one separately. Replication also skips service configurations and credentials (the API keys and passwords for external systems), so set those up on production yourself. The order matters: replicate code before data, or the cartridge path points at cartridges that aren't there yet.
+- **A new code version doesn't include the app.** The install job copies the cartridges to the code version that is active at that moment. If they're missing after a switch, [run the install again](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html): it copies the cartridges back without repeating the data import.
 - **Uninstall leaves the storefront code behind.** You [remove the extension files by hand](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reference.html).
 - **There are no in-place upgrades yet.** You uninstall the old version and install the new one.
 
@@ -254,11 +275,13 @@ Merchants can also [turn components on and off per surface](https://help.salesfo
 
 With code on two machines, you need an ID that you can search for on both.
 
-On the API side, send a `correlation-id` header to SCAPI and [it comes back on the response](https://developer.salesforce.com/docs/commerce/commerce-api/guide/scapi-logs-request-tracking.html), next to SCAPI's own `sfdc_correlation_id`. Keep both. You look them up in Log Center, Salesforce's search tool for instance logs, where either ID is found with a query on the `externalID` field: `externalID:(your-id)`.
+On the API side, send a `correlation-id` header to SCAPI and [it comes back on the response](https://developer.salesforce.com/docs/commerce/commerce-api/guide/scapi-logs-request-tracking.html), next to SCAPI's own `sfdc_correlation_id`. Keep both. You look them up in Log Center, Salesforce's search tool for logs, where either ID is found with a query on the `externalID` field: `externalID:(your-id)`.
 
 If the log entry says too little, repeat the request with the header `sfdc_verbose: true` (it's rate limited). Since 26.6, B2C Commerce can also log that extra detail by itself when a remote service call errors or a hook causes a 4xx or 5xx response. Salesforce enables this with a toggle during rollout.
 
 On the storefront side, [logs are structured JSON with a `correlationId`](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-logging.html), taken from an incoming `x-correlation-id` or generated. And the two sides are already connected: in template `2026.11.0`, [the API clients send that same value to SCAPI](https://github.com/SalesforceCommerceCloud/storefront-next-template/blob/latest/src/lib/api-clients.server.ts) as `correlation-id`. So take the `correlationId` from the storefront log line and search for it on `externalID`. For most endpoints your cartridge hook doesn't have to log the ID itself, because its `Logger` messages are tagged with it automatically. A `fetch` you write yourself doesn't get the header.
+
+Nothing there yet? SCAPI logs can take five minutes to show up in Log Center, and [storefront logs up to fifteen](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-debug-log-center.html). Some API groups, such as Shopper Context, don't log their requests there at all.
 
 ## Conclusion: So Where Does the Badge Go
 
